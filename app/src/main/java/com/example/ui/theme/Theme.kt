@@ -4,8 +4,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+
+val LocalIsDarkTheme = compositionLocalOf { true }
 
 private val TradeIncDarkColorScheme = darkColorScheme(
     primary = SignalEmerald,
@@ -39,6 +45,38 @@ private val TradeIncDarkColorScheme = darkColorScheme(
     outlineVariant = SlateBorderSubtle,
 )
 
+private val TradeIncLightColorScheme = lightColorScheme(
+    primary = LightEmerald,
+    onPrimary = Color.White,
+    primaryContainer = LightEmeraldDim,
+    onPrimaryContainer = LightEmerald,
+    secondary = LightCyan,
+    onSecondary = Color.White,
+    secondaryContainer = LightCyanDim,
+    onSecondaryContainer = LightCyan,
+    tertiary = LightAmber,
+    onTertiary = Color.White,
+    tertiaryContainer = LightAmberDim,
+    onTertiaryContainer = LightAmber,
+    error = LightCrimson,
+    onError = Color.White,
+    errorContainer = LightCrimsonDim,
+    onErrorContainer = LightCrimson,
+    background = LightCanvas,
+    onBackground = LightInkPrimary,
+    surface = LightSurface,
+    onSurface = LightInkPrimary,
+    surfaceVariant = LightCard,
+    onSurfaceVariant = LightInkSecondary,
+    surfaceContainerLowest = LightCanvas,
+    surfaceContainerLow = LightSurface,
+    surfaceContainer = LightCard,
+    surfaceContainerHigh = LightElevated,
+    surfaceContainerHighest = LightElevated,
+    outline = LightBorder,
+    outlineVariant = LightBorderSubtle,
+)
+
 private val TradeIncShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(10.dp),
@@ -49,12 +87,15 @@ private val TradeIncShapes = Shapes(
 
 @Composable
 fun TradeIncTheme(
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = TradeIncDarkColorScheme,
-        typography = TradeIncTypography,
-        shapes = TradeIncShapes,
-        content = content,
-    )
+    CompositionLocalProvider(LocalIsDarkTheme provides darkTheme) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) TradeIncDarkColorScheme else TradeIncLightColorScheme,
+            typography = TradeIncTypography,
+            shapes = TradeIncShapes,
+            content = content,
+        )
+    }
 }

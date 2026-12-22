@@ -21,11 +21,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CandlestickChart
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dangerous
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,6 +61,7 @@ import com.example.data.model.TradeDirection
 import com.example.data.model.TradeRecord
 import com.example.data.model.TradingEnvironment
 import com.example.domain.risk.RiskEngine
+import com.example.ui.components.ChartStyle
 import com.example.ui.components.CircuitBreakerBanner
 import com.example.ui.components.EquityCurveChart
 import com.example.ui.components.MetricPair
@@ -72,14 +76,6 @@ import com.example.ui.components.TradingViewCandleChart
 import com.example.ui.components.buildCandlesFromQuote
 import com.example.ui.state.TradingSnapshot
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.Obsidian
-import com.example.ui.theme.SignalAmber
-import com.example.ui.theme.SignalCrimson
-import com.example.ui.theme.SignalCyan
-import com.example.ui.theme.SignalEmerald
-import com.example.ui.theme.SlateBorder
-import com.example.ui.theme.SlateCard
-import com.example.ui.theme.SlateElevated
 
 @Composable
 fun OverviewScreen(
@@ -102,25 +98,42 @@ fun OverviewScreen(
         atrMultiplier: Double,
         riskRewardRatio: Double,
         brokerId: String?,
-    ) -> Unit = { _, _, _, _, _, _, _, _ -> },
+        overrideLots: Double?,
+    ) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val emerald = cs.primary
+    val cyan = cs.secondary
+    val amber = cs.tertiary
+    val crimson = cs.error
+
     val activeBroker = snapshot.activeBroker
     val currSymbol = activeBroker?.currencyEnum?.symbol ?: "$"
     val cfg = snapshot.riskConfig
-    val pnlColor = if (snapshot.floatingPnlUsd >= 0.0) SignalEmerald else SignalCrimson
+    val pnlColor = if (snapshot.floatingPnlUsd >= 0.0) emerald else crimson
 
     var selectedSymbol by remember { mutableStateOf("EURUSD") }
     var selectedTf by remember { mutableStateOf("15m") }
+    var chartStyle by remember { mutableStateOf(ChartStyle.CANDLES) }
     var showEma by remember { mutableStateOf(true) }
+    var showEma21 by remember { mutableStateOf(false) }
+    var showGrid by remember { mutableStateOf(true) }
+    var showVolume by remember { mutableStateOf(true) }
+    var showTradeLines by remember { mutableStateOf(true) }
     var quickRiskPct by remember { mutableDoubleStateOf(1.0) }
+    var useManualLots by remember { mutableStateOf(false) }
+    var manualLots by remember { mutableDoubleStateOf(1.0) }
 
     val activeQuote = snapshot.quotes[selectedSymbol] ?: snapshot.quotes.values.firstOrNull()
-    val tfScale = when (selectedTf) { "1m" -> 0; "5m" -> 1; "15m" -> 2; "1h" -> 3; else -> 4 }
+    val tfScale = when (selectedTf) {
+        "1m" -> 0; "5m" -> 1; "15m" -> 2; "30m" -> 2; "1h" -> 3; "4h" -> 4; else -> 5
+    }
     val chartCandles = remember(activeQuote, tfScale) {
         if (activeQuote != null) buildCandlesFromQuote(activeQuote, tfScale) else emptyList()
     }
     val tradesForSymbol = snapshot.openTrades.filter { it.symbol.equals(selectedSymbol, ignoreCase = true) }
+    val overrideLotsArg = if (useManualLots) manualLots else null
     val quickPlan = if (activeBroker != null && activeQuote != null) {
         RiskEngine.calculatePositionPlan(
             broker = activeBroker,
@@ -134,6 +147,7 @@ fun OverviewScreen(
             riskRewardRatio = cfg.defaultRiskRewardRatio,
             openPositionsCount = snapshot.openTrades.size,
             usedMarginUsd = snapshot.usedMarginUsd,
+            overrideLots = overrideLotsArg,
         )
     } else null
 
@@ -155,7 +169,7 @@ fun OverviewScreen(
         if (belowMinDeposit) {
             item {
                 TerminalCard(
-                    borderColor = SignalAmber.copy(alpha = 0.7f),
+                    borderColor = amber.copy(alpha = 0.7f),
                     contentPadding = 12.dp,
                 ) {
                     Row(
@@ -167,12 +181,12 @@ fun OverviewScreen(
                             Text(
                                 text = "Deposit Required ($10.00 Min)",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = SignalAmber,
+                                color = amber,
                             )
                             Text(
                                 text = "Trades will not start until your active broker has at least $10.00 deposited.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = cs.onSurfaceVariant,
                             )
                         }
                         Spacer(Modifier.width(8.dp))
@@ -181,21 +195,21 @@ fun OverviewScreen(
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.height(48.dp),
                         ) {
-                            Text("Brokers", color = SignalAmber)
+                            Text("Brokers", color = amber)
                         }
                     }
                 }
             }
         }
 
-        // TradeLocker Compact Account Strip
+        // Compact MT5 / TradeLocker Account Strip
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(SlateCard)
-                    .border(1.dp, if (cfg.tradingHalted) SignalCrimson.copy(alpha = 0.6f) else SlateBorder, RoundedCornerShape(12.dp))
+                    .background(cs.surfaceVariant)
+                    .border(1.dp, if (cfg.tradingHalted) crimson.copy(alpha = 0.6f) else cs.outline, RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -205,15 +219,15 @@ fun OverviewScreen(
                 MetricPair(
                     "Daily DD",
                     "${TradeFormat.pct(snapshot.drawdown.drawdownPct)}/${TradeFormat.pct(cfg.maxDailyDrawdownPct)}",
-                    if (snapshot.drawdown.usageRatio >= 0.7f) SignalAmber else SignalEmerald,
+                    if (snapshot.drawdown.usageRatio >= 0.7f) amber else emerald,
                 )
                 MetricPair("Margin", TradeFormat.currency(snapshot.usedMarginUsd, currSymbol))
             }
         }
 
-        // TradingView Symbol + Timeframe Toolbar
+        // Symbol Selector + Expanded Timeframes + MT5 Chart Options Toolbar
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -221,20 +235,20 @@ fun OverviewScreen(
                     InstrumentCatalog.specs.forEach { spec ->
                         val q = snapshot.quotes[spec.symbol]
                         val selected = selectedSymbol == spec.symbol
-                        val chgColor = if ((q?.changePct ?: 0.0) >= 0.0) SignalEmerald else SignalCrimson
+                        val chgColor = if ((q?.changePct ?: 0.0) >= 0.0) emerald else crimson
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (selected) SignalCyan.copy(alpha = 0.2f) else SlateCard)
-                                .border(1.dp, if (selected) SignalCyan else SlateBorder, RoundedCornerShape(8.dp))
+                                .background(if (selected) cyan.copy(alpha = 0.18f) else cs.surfaceVariant)
+                                .border(1.dp, if (selected) cyan else cs.outline, RoundedCornerShape(8.dp))
                                 .clickable { selectedSymbol = spec.symbol }
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                         ) {
                             Text(
                                 text = spec.symbol,
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                color = if (selected) cyan else cs.onSurface,
                             )
                             if (q != null) {
                                 Spacer(Modifier.width(5.dp))
@@ -248,48 +262,51 @@ fun OverviewScreen(
                     }
                 }
 
+                // Expanded Timeframes
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("1m", "5m", "15m", "1h", "4h").forEach { tf ->
-                            val selected = selectedTf == tf
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(if (selected) SignalCyan else SlateCard)
-                                    .clickable { selectedTf = tf }
-                                    .padding(horizontal = 9.dp, vertical = 5.dp),
-                            ) {
-                                Text(
-                                    text = tf,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                    listOf("1m", "5m", "15m", "30m", "1h", "4h", "1d").forEach { tf ->
+                        val selected = selectedTf == tf
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (selected) cyan else cs.surfaceVariant)
+                                .border(1.dp, if (selected) cyan else cs.outline, RoundedCornerShape(6.dp))
+                                .clickable { selectedTf = tf }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = tf,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (selected) cs.onSecondary else cs.onSurfaceVariant,
+                            )
                         }
                     }
+                }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (showEma) SignalCyan.copy(alpha = 0.2f) else SlateCard)
-                            .border(1.dp, if (showEma) SignalCyan else SlateBorder, RoundedCornerShape(6.dp))
-                            .clickable { showEma = !showEma }
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                    ) {
-                        Icon(Icons.Rounded.ShowChart, contentDescription = null, tint = SignalCyan, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("EMA", style = MaterialTheme.typography.labelSmall, color = SignalCyan)
-                    }
+                // MT5 Chart Style & Indicator Option Bar
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ChartStyleChip("Candles", Icons.Rounded.CandlestickChart, chartStyle == ChartStyle.CANDLES) { chartStyle = ChartStyle.CANDLES }
+                    ChartStyleChip("Bars", Icons.Rounded.BarChart, chartStyle == ChartStyle.BARS) { chartStyle = ChartStyle.BARS }
+                    ChartStyleChip("Line", Icons.AutoMirrored.Rounded.ShowChart, chartStyle == ChartStyle.LINE) { chartStyle = ChartStyle.LINE }
+                    Spacer(Modifier.width(4.dp))
+                    ChartToggleChip("EMA 7", showEma, cyan) { showEma = !showEma }
+                    ChartToggleChip("EMA 21", showEma21, amber) { showEma21 = !showEma21 }
+                    ChartToggleChip("Grid", showGrid, emerald) { showGrid = !showGrid }
+                    ChartToggleChip("Vol", showVolume, cyan) { showVolume = !showVolume }
+                    ChartToggleChip("SL/TP", showTradeLines, emerald) { showTradeLines = !showTradeLines }
                 }
             }
         }
 
-        // Hero TradingView Candlestick Chart + TradeLocker Order Bar
+        // Hero MT5 / TradingView Chart + 1-6000 Lots TradeLocker Order Bar
         if (activeQuote != null) {
             item {
                 TradingViewCandleChart(
@@ -297,7 +314,12 @@ fun OverviewScreen(
                     candles = chartCandles,
                     openTradesForSymbol = tradesForSymbol,
                     timeframeLabel = selectedTf,
+                    chartStyle = chartStyle,
                     showEma = showEma,
+                    showEma21 = showEma21,
+                    showGrid = showGrid,
+                    showVolume = showVolume,
+                    showTradeLines = showTradeLines,
                 )
             }
             item {
@@ -306,6 +328,11 @@ fun OverviewScreen(
                     riskPercent = quickRiskPct,
                     estimatedLots = quickPlan?.lots ?: 0.0,
                     allowed = quickPlan?.allowed == true,
+                    blockReason = quickPlan?.blockReason,
+                    useManualLots = useManualLots,
+                    manualLots = manualLots,
+                    onToggleLotMode = { useManualLots = it },
+                    onChangeManualLots = { manualLots = it },
                     onSelectRiskPercent = { quickRiskPct = it },
                     onOrderClick = { dir ->
                         onExecuteQuickOrder(
@@ -317,6 +344,7 @@ fun OverviewScreen(
                             cfg.atrSlMultiplier,
                             cfg.defaultRiskRewardRatio,
                             activeBroker?.id,
+                            overrideLotsArg,
                         )
                     },
                 )
@@ -327,7 +355,7 @@ fun OverviewScreen(
         item {
             SectionHeader(
                 title = "Positions (${snapshot.openTrades.size}/${cfg.maxOpenPositions})",
-                subtitle = "Tap any symbol in Watchlist to focus its SL/TP lines on chart",
+                subtitle = "Tap any position to focus its SL/TP lines on chart",
                 trailing = if (snapshot.openTrades.isNotEmpty()) {
                     {
                         OutlinedButton(
@@ -335,7 +363,7 @@ fun OverviewScreen(
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.height(48.dp),
                         ) {
-                            Text("Close All", color = SignalCrimson)
+                            Text("Close All", color = crimson)
                         }
                     }
                 } else null,
@@ -346,9 +374,9 @@ fun OverviewScreen(
             item {
                 TerminalCard(contentPadding = 12.dp) {
                     Text(
-                        "No open positions. Use SELL / BUY above to execute a risk-sized order with automatic SL & TP.",
+                        "No open positions. Use SELL / BUY above with Auto Risk or 1–6000 manual lots.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = cs.onSurfaceVariant,
                     )
                 }
             }
@@ -356,9 +384,14 @@ fun OverviewScreen(
             items(snapshot.openTrades, key = { it.id }) { trade ->
                 val quote = snapshot.quotes[trade.symbol]
                 val floating = if (quote != null) RiskEngine.calculateFloatingPnlUsd(trade, quote) else 0.0
+                val displayPnl = if (RiskEngine.isBotTrade(trade) && activeBroker?.environmentEnum == TradingEnvironment.PAPER_DEMO) {
+                    RiskEngine.clampSimulatedBotPnl(floating)
+                } else {
+                    floating
+                }
                 OpenPositionCard(
                     trade = trade,
-                    floatingPnl = floating,
+                    floatingPnl = displayPnl,
                     currSymbol = currSymbol,
                     onFocusChart = { selectedSymbol = trade.symbol },
                     onMoveToBreakEven = { onMoveToBreakEven(trade) },
@@ -367,7 +400,7 @@ fun OverviewScreen(
             }
         }
 
-        // Broker & Auto-Trading Control Drawer Card
+        // Broker & Auto-Trading Control Card
         item {
             TerminalCard(contentPadding = 12.dp) {
                 Row(
@@ -379,12 +412,12 @@ fun OverviewScreen(
                         Text(
                             text = if (cfg.autoTradingEnabled) "Auto-Trading Armed" else "Auto-Trading Standby",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (cfg.autoTradingEnabled) SignalEmerald else MaterialTheme.colorScheme.onSurface,
+                            color = if (cfg.autoTradingEnabled) emerald else cs.onSurface,
                         )
                         Text(
-                            text = "${activeBroker?.displayName ?: "No Broker"} · ${snapshot.strategies.count { it.active }} active bot(s)",
+                            text = "${activeBroker?.displayName ?: "No Broker"} · ${snapshot.strategies.count { it.active }} bot(s) · Trend + $0.01 shield",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = cs.onSurfaceVariant,
                         )
                     }
                     if (activeBroker?.environmentEnum == TradingEnvironment.PAPER_DEMO) {
@@ -398,8 +431,8 @@ fun OverviewScreen(
                         enabled = canEnableAuto || cfg.autoTradingEnabled,
                         onCheckedChange = onToggleAutoTrading,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = SignalEmerald,
+                            checkedThumbColor = cs.onPrimary,
+                            checkedTrackColor = emerald,
                         ),
                         modifier = Modifier.testTag("auto_trading_switch"),
                     )
@@ -416,8 +449,8 @@ fun OverviewScreen(
                             onClick = { onSelectBroker(broker) },
                             label = { Text(broker.displayName) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = SignalCyan.copy(alpha = 0.2f),
-                                selectedLabelColor = Color.White,
+                                selectedContainerColor = cyan.copy(alpha = 0.2f),
+                                selectedLabelColor = cyan,
                             ),
                             modifier = Modifier.height(48.dp),
                         )
@@ -437,7 +470,7 @@ fun OverviewScreen(
                     }
                     Button(
                         onClick = onOpenRiskCalculator,
-                        colors = ButtonDefaults.buttonColors(containerColor = SignalCyan, contentColor = Color(0xFF03140D)),
+                        colors = ButtonDefaults.buttonColors(containerColor = cyan, contentColor = cs.onSecondary),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.weight(1f).height(48.dp).testTag("open_risk_calc_button"),
                     ) {
@@ -449,8 +482,8 @@ fun OverviewScreen(
                         onClick = onEmergencyHalt,
                         enabled = !cfg.tradingHalted,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = SignalCrimson.copy(alpha = 0.22f),
-                            contentColor = SignalCrimson,
+                            containerColor = crimson.copy(alpha = 0.2f),
+                            contentColor = crimson,
                         ),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.height(48.dp).testTag("emergency_halt_button"),
@@ -465,11 +498,11 @@ fun OverviewScreen(
         item {
             TerminalCard(contentPadding = 12.dp) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Session Equity Curve", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                    Text("Session Equity Curve", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = cs.onSurface)
                     Text(
                         "Buffer ${TradeFormat.currency(snapshot.drawdown.remainingAllowanceUsd, currSymbol)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = SignalEmerald,
+                        color = emerald,
                     )
                 }
                 Spacer(Modifier.height(6.dp))
@@ -480,8 +513,8 @@ fun OverviewScreen(
         // Market Watchlist
         item {
             SectionHeader(
-                title = "Watchlist (Simulated Feed)",
-                subtitle = "Tap any row to load its candlestick chart",
+                title = "Quotes (Simulated Feed)",
+                subtitle = "Tap any row to load its chart",
             )
         }
 
@@ -501,6 +534,53 @@ fun OverviewScreen(
 }
 
 @Composable
+private fun ChartStyleChip(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (selected) cs.primary.copy(alpha = 0.18f) else cs.surfaceVariant)
+            .border(1.dp, if (selected) cs.primary else cs.outline, RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+        Icon(icon, contentDescription = label, tint = if (selected) cs.primary else cs.onSurfaceVariant, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = if (selected) cs.primary else cs.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ChartToggleChip(
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (selected) accent.copy(alpha = 0.18f) else cs.surfaceVariant)
+            .border(1.dp, if (selected) accent else cs.outline, RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = if (selected) accent else cs.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
 private fun OpenPositionCard(
     trade: TradeRecord,
     floatingPnl: Double,
@@ -509,7 +589,13 @@ private fun OpenPositionCard(
     onMoveToBreakEven: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val accent = if (floatingPnl >= 0.0) SignalEmerald else SignalCrimson
+    val cs = MaterialTheme.colorScheme
+    val emerald = cs.primary
+    val crimson = cs.error
+    val amber = cs.tertiary
+    val accent = if (floatingPnl >= 0.0) emerald else crimson
+    val isBot = RiskEngine.isBotTrade(trade)
+
     TerminalCard(
         contentPadding = 12.dp,
         borderColor = accent.copy(alpha = 0.4f),
@@ -523,18 +609,24 @@ private fun OpenPositionCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusPill(
                     text = trade.direction,
-                    color = if (trade.directionEnum == TradeDirection.BUY) SignalEmerald else SignalCrimson,
+                    color = if (trade.directionEnum == TradeDirection.BUY) emerald else crimson,
                 )
                 Spacer(Modifier.width(8.dp))
                 Column {
-                    Text(
-                        "${trade.symbol} · ${TradeFormat.lots(trade.lots)} lots",
-                        style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            "${trade.symbol} · ${TradeFormat.lots(trade.lots)} lots",
+                            style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                            color = cs.onSurface,
+                        )
+                        if (isBot) {
+                            StatusPill("$0.01 CAP", amber)
+                        }
+                    }
                     Text(
                         "Entry ${TradeFormat.price(trade.symbol, trade.entryPrice)} · SL ${TradeFormat.price(trade.symbol, trade.stopLossPrice)}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = cs.onSurfaceVariant,
                     )
                 }
             }
@@ -561,7 +653,7 @@ private fun OpenPositionCard(
             }
             Button(
                 onClick = onClose,
-                colors = ButtonDefaults.buttonColors(containerColor = SignalCrimson.copy(alpha = 0.22f), contentColor = SignalCrimson),
+                colors = ButtonDefaults.buttonColors(containerColor = crimson.copy(alpha = 0.2f), contentColor = crimson),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.weight(1f).height(48.dp),
             ) {
@@ -579,24 +671,25 @@ private fun QuoteTickerRow(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val accent = if (quote.changePct >= 0.0) SignalEmerald else SignalCrimson
+    val cs = MaterialTheme.colorScheme
+    val accent = if (quote.changePct >= 0.0) cs.primary else cs.error
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) SignalCyan.copy(alpha = 0.14f) else SlateCard)
-            .border(1.dp, if (selected) SignalCyan else SlateBorder, RoundedCornerShape(10.dp))
+            .background(if (selected) cs.secondary.copy(alpha = 0.14f) else cs.surfaceVariant)
+            .border(1.dp, if (selected) cs.secondary else cs.outline, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(quote.symbol, style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMonoFontFamily))
+            Text(quote.symbol, style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMonoFontFamily), color = cs.onSurface)
             Text(
                 "SPD ${TradeFormat.pips(quote.spreadPips)} · ATR ${TradeFormat.pips(quote.atrPips)}p",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = cs.onSurfaceVariant,
             )
         }
         MiniSparkline(points = quote.history, color = accent)
@@ -608,6 +701,7 @@ private fun QuoteTickerRow(
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,
                 ),
+                color = cs.onSurface,
             )
             Text(
                 String.format("%+.2f%%", quote.changePct),

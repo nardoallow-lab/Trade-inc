@@ -42,13 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.DrawdownStatus
 import com.example.data.model.InstrumentCatalog
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.SignalAmber
-import com.example.ui.theme.SignalCrimson
-import com.example.ui.theme.SignalCyan
-import com.example.ui.theme.SignalEmerald
-import com.example.ui.theme.SlateBorder
-import com.example.ui.theme.SlateCard
-import com.example.ui.theme.SlateElevated
+import com.example.ui.theme.LocalIsDarkTheme
 import java.util.Locale
 
 object TradeFormat {
@@ -67,7 +61,7 @@ object TradeFormat {
     }
 
     fun pct(value: Double): String = String.format(Locale.US, "%.2f%%", value)
-    fun lots(value: Double): String = String.format(Locale.US, "%.2f", value)
+    fun lots(value: Double): String = String.format(Locale.US, "%,.2f", value)
     fun pips(value: Double): String = String.format(Locale.US, "%.1f", value)
 
     fun price(symbol: String, value: Double): String {
@@ -79,19 +73,21 @@ object TradeFormat {
 @Composable
 fun TerminalCard(
     modifier: Modifier = Modifier,
-    borderColor: Color = SlateBorder,
+    borderColor: Color = MaterialTheme.colorScheme.outline,
     contentPadding: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val isDark = LocalIsDarkTheme.current
+    val bgBrush = if (isDark) {
+        Brush.verticalGradient(colors = listOf(Color(0xFF111C33), Color(0xFF090F1E)))
+    } else {
+        Brush.verticalGradient(colors = listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceVariant))
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color(0xFF111C33), Color(0xFF090F1E)),
-                ),
-            )
+            .background(bgBrush)
             .border(1.dp, borderColor, RoundedCornerShape(14.dp))
             .padding(contentPadding),
         content = content,
@@ -165,7 +161,7 @@ fun StatusPill(
 
 @Composable
 fun PaperModeBadge() {
-    StatusPill(text = "SIMULATION", color = SignalAmber, showDot = true)
+    StatusPill(text = "SIMULATION", color = MaterialTheme.colorScheme.tertiary, showDot = true)
 }
 
 @Composable
@@ -200,12 +196,13 @@ fun CircuitBreakerBanner(
     onResetClicked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val crimson = MaterialTheme.colorScheme.error
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(SignalCrimson.copy(alpha = 0.14f))
-            .border(1.dp, SignalCrimson.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .background(crimson.copy(alpha = 0.14f))
+            .border(1.dp, crimson.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -213,7 +210,7 @@ fun CircuitBreakerBanner(
             Icon(
                 imageVector = Icons.Rounded.WarningAmber,
                 contentDescription = "Trading halted",
-                tint = SignalCrimson,
+                tint = crimson,
                 modifier = Modifier.size(22.dp),
             )
             Spacer(Modifier.width(8.dp))
@@ -221,7 +218,7 @@ fun CircuitBreakerBanner(
                 Text(
                     text = "TRADING HALTED — CIRCUIT BREAKER",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = SignalCrimson,
+                    color = crimson,
                 )
                 Text(
                     text = reason.ifBlank { "Daily drawdown limit exceeded." },
@@ -232,7 +229,7 @@ fun CircuitBreakerBanner(
         }
         Button(
             onClick = onResetClicked,
-            colors = ButtonDefaults.buttonColors(containerColor = SignalCrimson, contentColor = Color.White),
+            colors = ButtonDefaults.buttonColors(containerColor = crimson, contentColor = Color.White),
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.fillMaxWidth().height(48.dp).testTag("banner_reset_breaker_button"),
         ) {
@@ -322,10 +319,16 @@ fun DrawdownGaugeArc(
     drawdown: DrawdownStatus,
     modifier: Modifier = Modifier,
 ) {
+    val emerald = MaterialTheme.colorScheme.primary
+    val amber = MaterialTheme.colorScheme.tertiary
+    val crimson = MaterialTheme.colorScheme.error
+    val cyan = MaterialTheme.colorScheme.secondary
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+
     val gaugeColor = when {
-        drawdown.breached || drawdown.usageRatio >= 0.9f -> SignalCrimson
-        drawdown.usageRatio >= 0.6f -> SignalAmber
-        else -> SignalEmerald
+        drawdown.breached || drawdown.usageRatio >= 0.9f -> crimson
+        drawdown.usageRatio >= 0.6f -> amber
+        else -> emerald
     }
 
     Box(
@@ -339,7 +342,7 @@ fun DrawdownGaugeArc(
             val arcSize = Size(size.width - strokeW, (size.width - strokeW))
             val topLeft = Offset(strokeW / 2f, strokeW / 2f)
             drawArc(
-                color = SlateElevated,
+                color = trackColor,
                 startAngle = 180f,
                 sweepAngle = 180f,
                 useCenter = false,
@@ -372,7 +375,7 @@ fun DrawdownGaugeArc(
             Text(
                 text = "of ${TradeFormat.pct(drawdown.maxDrawdownPct)} daily max",
                 style = MaterialTheme.typography.labelSmall,
-                color = SignalCyan,
+                color = cyan,
             )
         }
     }

@@ -34,9 +34,6 @@ import com.example.ui.components.TerminalCard
 import com.example.ui.components.TradeFormat
 import com.example.ui.state.TradingSnapshot
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.SignalCrimson
-import com.example.ui.theme.SignalCyan
-import com.example.ui.theme.SignalEmerald
 import kotlin.math.abs
 
 private enum class JournalFilter(val label: String) {
@@ -50,6 +47,11 @@ fun JournalScreen(
     snapshot: TradingSnapshot,
     modifier: Modifier = Modifier,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val emerald = cs.primary
+    val cyan = cs.secondary
+    val crimson = cs.error
+
     var filter by remember { mutableStateOf(JournalFilter.ALL) }
     val currSymbol = snapshot.activeBroker?.currencyEnum?.symbol ?: "$"
 
@@ -77,7 +79,7 @@ fun JournalScreen(
         item {
             TerminalCard {
                 SectionHeader(
-                    title = "Execution Journal",
+                    title = "Trade History",
                     subtitle = "Cloud-synced performance across all brokers",
                 )
                 Spacer(Modifier.height(12.dp))
@@ -85,9 +87,9 @@ fun JournalScreen(
                     MetricPair(
                         "Net P&L",
                         TradeFormat.signedCurrency(totalNet, currSymbol),
-                        valueColor = if (totalNet >= 0) SignalEmerald else SignalCrimson,
+                        valueColor = if (totalNet >= 0) emerald else crimson,
                     )
-                    MetricPair("Win Rate", TradeFormat.pct(winRate), valueColor = SignalCyan)
+                    MetricPair("Win Rate", TradeFormat.pct(winRate), valueColor = cyan)
                     MetricPair("Profit Factor", String.format("%.2f", profitFactor))
                     MetricPair("Trades", "${closed.size}")
                 }
@@ -113,12 +115,12 @@ fun JournalScreen(
         if (filtered.isEmpty()) {
             item {
                 TerminalCard {
-                    Text("No closed trades matching this filter yet.", style = MaterialTheme.typography.titleSmall)
+                    Text("No closed trades matching this filter yet.", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Executed trades appear here automatically when TP/SL triggers, Break-Even hits, or positions are closed manually.",
+                        "Executed trades appear here automatically when TP/SL triggers, the $0.01 bot shield closes, or positions are closed manually.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = cs.onSurfaceVariant,
                     )
                 }
             }
@@ -134,8 +136,12 @@ fun JournalScreen(
 
 @Composable
 private fun ClosedTradeCard(trade: TradeRecord, currSymbol: String) {
+    val cs = MaterialTheme.colorScheme
+    val emerald = cs.primary
+    val crimson = cs.error
     val isWin = trade.pnlUsd >= 0.0
-    val accent = if (isWin) SignalEmerald else SignalCrimson
+    val accent = if (isWin) emerald else crimson
+
     TerminalCard(borderColor = accent.copy(alpha = 0.25f)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -145,18 +151,19 @@ private fun ClosedTradeCard(trade: TradeRecord, currSymbol: String) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusPill(
                     text = trade.direction,
-                    color = if (trade.directionEnum == TradeDirection.BUY) SignalEmerald else SignalCrimson,
+                    color = if (trade.directionEnum == TradeDirection.BUY) emerald else crimson,
                 )
                 Spacer(Modifier.width(8.dp))
                 Column {
                     Text(
                         "${trade.symbol} · ${TradeFormat.lots(trade.lots)} lots",
                         style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                        color = cs.onSurface,
                     )
                     Text(
                         "${trade.brokerName} · ${trade.strategyName}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = cs.onSurfaceVariant,
                     )
                 }
             }

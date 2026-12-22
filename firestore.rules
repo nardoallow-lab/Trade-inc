@@ -74,7 +74,14 @@ service cloud.firestore {
         && data.brokerName is string && data.brokerName.size() > 0 && data.brokerName.size() <= 60
         && data.name is string && data.name.size() > 0 && data.name.size() <= 60
         && data.symbol is string && data.symbol.size() > 0 && data.symbol.size() <= 16
-        && data.strategyType in ['EMA_CROSSOVER', 'RSI_REVERSION', 'DONCHIAN_BREAKOUT', 'MACD_MOMENTUM']
+        && data.strategyType in [
+          'EMA_CROSSOVER', 'RSI_REVERSION', 'DONCHIAN_BREAKOUT', 'MACD_MOMENTUM',
+          'TURTLE_BREAKOUT', 'PTJ_ASYMMETRIC', 'SCHWARTZ_EMA10', 'BOLLINGER_SQUEEZE',
+          'ELDER_TRIPLE_SCREEN', 'WILLIAMS_R', 'RASCHKE_HOLY_GRAIL', 'MINERVINI_VCP',
+          'DARVAS_BOX', 'LIVERMORE_PIVOT', 'WEINSTEIN_STAGE', 'SIMONS_ZSCORE',
+          'ICT_FVG_SWEEP', 'KOVNER_DEFENSE', 'BASSO_VOL_PARITY', 'ONEIL_BREAKOUT',
+          'THARP_EXPECTANCY'
+        ]
         && data.timeframe in ['M5', 'M15', 'H1', 'H4']
         && data.active is bool
         && data.riskPerTradePct is number && data.riskPerTradePct >= 0.1 && data.riskPerTradePct <= 5.0
@@ -109,7 +116,7 @@ service cloud.firestore {
         && data.strategyName is string && data.strategyName.size() > 0 && data.strategyName.size() <= 60
         && data.symbol is string && data.symbol.size() > 0 && data.symbol.size() <= 16
         && data.direction in ['BUY', 'SELL']
-        && data.lots is number && data.lots > 0 && data.lots <= 200
+        && data.lots is number && data.lots > 0 && data.lots <= 6000
         && data.entryPrice is number && data.entryPrice > 0
         && data.stopLossPrice is number && data.stopLossPrice > 0
         && data.takeProfitPrice is number && data.takeProfitPrice > 0
@@ -145,7 +152,7 @@ service cloud.firestore {
         && data.maxOpenPositions is int && data.maxOpenPositions >= 1 && data.maxOpenPositions <= 20
         && data.maxConsecutiveLosses is int && data.maxConsecutiveLosses >= 1 && data.maxConsecutiveLosses <= 15
         && data.maxSpreadPips is number && data.maxSpreadPips >= 0.1 && data.maxSpreadPips <= 20.0
-        && data.maxLotPerTrade is number && data.maxLotPerTrade >= 0.01 && data.maxLotPerTrade <= 100.0
+        && data.maxLotPerTrade is number && data.maxLotPerTrade >= 0.01 && data.maxLotPerTrade <= 6000.0
         && data.defaultStopLossMode in ['FIXED_PIPS', 'ATR_MULTIPLIER']
         && data.defaultStopLossPips is number && data.defaultStopLossPips >= 1 && data.defaultStopLossPips <= 500
         && data.atrSlMultiplier is number && data.atrSlMultiplier >= 0.5 && data.atrSlMultiplier <= 10.0

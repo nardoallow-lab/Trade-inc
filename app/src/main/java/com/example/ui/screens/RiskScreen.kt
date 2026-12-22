@@ -71,12 +71,6 @@ import com.example.ui.components.TerminalCard
 import com.example.ui.components.TradeFormat
 import com.example.ui.state.TradingSnapshot
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.SignalAmber
-import com.example.ui.theme.SignalCrimson
-import com.example.ui.theme.SignalCyan
-import com.example.ui.theme.SignalEmerald
-import com.example.ui.theme.SlateBorder
-import com.example.ui.theme.SlateElevated
 
 @Composable
 fun RiskScreen(
@@ -96,11 +90,16 @@ fun RiskScreen(
     ) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val emerald = cs.primary
+    val cyan = cs.secondary
+    val amber = cs.tertiary
+    val crimson = cs.error
+
     val cfg = snapshot.riskConfig
     val activeBroker = snapshot.activeBroker
     val currSymbol = activeBroker?.currencyEnum?.symbol ?: "$"
 
-    // Interactive Calculator State
     var selectedSymbol by remember { mutableStateOf("EURUSD") }
     var direction by remember { mutableStateOf(TradeDirection.BUY) }
     var calcRiskPct by remember { mutableDoubleStateOf(cfg.defaultRiskPerTradePct) }
@@ -109,7 +108,6 @@ fun RiskScreen(
     var calcAtrMult by remember { mutableDoubleStateOf(cfg.atrSlMultiplier) }
     var calcRr by remember { mutableDoubleStateOf(cfg.defaultRiskRewardRatio) }
 
-    // Editable Global Risk Rules State
     var maxDdPct by remember { mutableDoubleStateOf(cfg.maxDailyDrawdownPct) }
     var maxLossUsd by remember { mutableDoubleStateOf(cfg.maxDailyLossUsd) }
     var defaultRiskPct by remember { mutableDoubleStateOf(cfg.defaultRiskPerTradePct) }
@@ -169,7 +167,7 @@ fun RiskScreen(
                         showResetDialog = false
                         onResetBreaker()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = SignalEmerald, contentColor = Color(0xFF04130D)),
+                    colors = ButtonDefaults.buttonColors(containerColor = emerald, contentColor = cs.onPrimary),
                 ) {
                     Text("Reset & Unlock")
                 }
@@ -197,11 +195,11 @@ fun RiskScreen(
         // Daily Drawdown Gauge Card
         item {
             TerminalCard(
-                borderColor = if (cfg.tradingHalted) SignalCrimson.copy(alpha = 0.6f) else SlateBorder,
+                borderColor = if (cfg.tradingHalted) crimson.copy(alpha = 0.6f) else cs.outline,
             ) {
                 SectionHeader(
                     title = "Daily Drawdown Circuit Breaker",
-                    subtitle = "Auto-halts bots & blocks orders when limits breach",
+                    subtitle = "Bots also enforce trend check & -$0.01 simulated loss shield",
                 )
                 DrawdownGaugeArc(drawdown = snapshot.drawdown)
                 Row(
@@ -213,12 +211,12 @@ fun RiskScreen(
                     MetricPair(
                         "Loss Buffer",
                         TradeFormat.currency(snapshot.drawdown.remainingAllowanceUsd, currSymbol),
-                        valueColor = if (snapshot.drawdown.remainingAllowanceUsd > 0) SignalEmerald else SignalCrimson,
+                        valueColor = if (snapshot.drawdown.remainingAllowanceUsd > 0) emerald else crimson,
                     )
                     MetricPair(
                         "Streak",
                         "${cfg.consecutiveLossesCount}/${cfg.maxConsecutiveLosses}",
-                        valueColor = if (cfg.consecutiveLossesCount >= cfg.maxConsecutiveLosses) SignalCrimson else SignalCyan,
+                        valueColor = if (cfg.consecutiveLossesCount >= cfg.maxConsecutiveLosses) crimson else cyan,
                     )
                 }
 
@@ -240,8 +238,8 @@ fun RiskScreen(
                     Button(
                         onClick = { showResetDialog = true },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = SlateElevated,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            containerColor = cs.surfaceContainerHigh,
+                            contentColor = cs.onSurface,
                         ),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.weight(1f).height(48.dp).testTag("reset_baseline_button"),
@@ -256,10 +254,10 @@ fun RiskScreen(
 
         // Interactive Position Size & SL/TP Calculator
         item {
-            TerminalCard(borderColor = SignalCyan.copy(alpha = 0.35f)) {
+            TerminalCard(borderColor = cyan.copy(alpha = 0.35f)) {
                 SectionHeader(
                     title = "Auto Position Size & SL/TP",
-                    subtitle = "Exact lot floor-rounded so risk never exceeds target",
+                    subtitle = "Manual desk supports 1–6000 lots · Bots capped at 0.01 lot / -$0.01",
                 )
                 Spacer(Modifier.height(10.dp))
 
@@ -273,8 +271,8 @@ fun RiskScreen(
                             onClick = { selectedSymbol = spec.symbol },
                             label = { Text(spec.symbol, style = MaterialTheme.typography.labelMedium) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = SignalCyan.copy(alpha = 0.2f),
-                                selectedLabelColor = SignalCyan,
+                                selectedContainerColor = cyan.copy(alpha = 0.2f),
+                                selectedLabelColor = cyan,
                             ),
                             modifier = Modifier.height(48.dp),
                         )
@@ -287,14 +285,14 @@ fun RiskScreen(
                     DirectionToggle(
                         label = "BUY (Long)",
                         selected = direction == TradeDirection.BUY,
-                        activeColor = SignalEmerald,
+                        activeColor = emerald,
                         onClick = { direction = TradeDirection.BUY },
                         modifier = Modifier.weight(1f).testTag("direction_buy_chip"),
                     )
                     DirectionToggle(
                         label = "SELL (Short)",
                         selected = direction == TradeDirection.SELL,
-                        activeColor = SignalCrimson,
+                        activeColor = crimson,
                         onClick = { direction = TradeDirection.SELL },
                         modifier = Modifier.weight(1f).testTag("direction_sell_chip"),
                     )
@@ -357,10 +355,10 @@ fun RiskScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF0C1219))
+                            .background(cs.background)
                             .border(
                                 1.dp,
-                                if (plan.allowed) SignalEmerald.copy(alpha = 0.4f) else SignalCrimson.copy(alpha = 0.5f),
+                                if (plan.allowed) emerald.copy(alpha = 0.45f) else crimson.copy(alpha = 0.55f),
                                 RoundedCornerShape(14.dp),
                             )
                             .padding(14.dp),
@@ -372,45 +370,45 @@ fun RiskScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column {
-                                Text("CALCULATED LOT SIZE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("CALCULATED LOT SIZE", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                                 Text(
                                     text = "${TradeFormat.lots(plan.lots)} lots",
                                     style = MaterialTheme.typography.headlineMedium.copy(
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                     ),
-                                    color = SignalCyan,
+                                    color = cyan,
                                 )
                             }
                             StatusPill(
                                 text = if (plan.allowed) "RISK APPROVED" else "BLOCKED",
-                                color = if (plan.allowed) SignalEmerald else SignalCrimson,
+                                color = if (plan.allowed) emerald else crimson,
                                 showDot = true,
                             )
                         }
 
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             MetricPair("Entry", TradeFormat.price(plan.symbol, plan.entryPrice))
-                            MetricPair("SL (${TradeFormat.pips(plan.stopLossPips)}p)", TradeFormat.price(plan.symbol, plan.stopLossPrice), SignalCrimson)
-                            MetricPair("TP (${TradeFormat.pips(plan.takeProfitPips)}p)", TradeFormat.price(plan.symbol, plan.takeProfitPrice), SignalEmerald)
+                            MetricPair("SL (${TradeFormat.pips(plan.stopLossPips)}p)", TradeFormat.price(plan.symbol, plan.stopLossPrice), crimson)
+                            MetricPair("TP (${TradeFormat.pips(plan.takeProfitPips)}p)", TradeFormat.price(plan.symbol, plan.takeProfitPrice), emerald)
                         }
 
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            MetricPair("Risk @ SL", TradeFormat.currency(plan.estimatedLossAtSlUsd, currSymbol), SignalCrimson)
-                            MetricPair("Reward @ TP", TradeFormat.currency(plan.estimatedProfitAtTpUsd, currSymbol), SignalEmerald)
+                            MetricPair("Risk @ SL", TradeFormat.currency(plan.estimatedLossAtSlUsd, currSymbol), crimson)
+                            MetricPair("Reward @ TP", TradeFormat.currency(plan.estimatedProfitAtTpUsd, currSymbol), emerald)
                             MetricPair("Margin Req.", TradeFormat.currency(plan.requiredMarginUsd, currSymbol))
                         }
 
                         if (!plan.blockReason.isNullOrBlank()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = SignalCrimson, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = crimson, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(plan.blockReason, style = MaterialTheme.typography.bodySmall, color = SignalCrimson)
+                                Text(plan.blockReason, style = MaterialTheme.typography.bodySmall, color = crimson)
                             }
                         }
 
                         plan.warnings.forEach { warn ->
-                            Text("• $warn", style = MaterialTheme.typography.bodySmall, color = SignalAmber)
+                            Text("• $warn", style = MaterialTheme.typography.bodySmall, color = amber)
                         }
                     }
 
@@ -431,8 +429,8 @@ fun RiskScreen(
                         },
                         enabled = plan.allowed,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (direction == TradeDirection.BUY) SignalEmerald else SignalCrimson,
-                            contentColor = if (direction == TradeDirection.BUY) Color(0xFF04130D) else Color.White,
+                            containerColor = if (direction == TradeDirection.BUY) emerald else crimson,
+                            contentColor = if (direction == TradeDirection.BUY) cs.onPrimary else Color.White,
                         ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
@@ -458,7 +456,7 @@ fun RiskScreen(
             TerminalCard {
                 SectionHeader(
                     title = "Global Risk Rules & Limits",
-                    subtitle = "Applied automatically to all brokers & strategies",
+                    subtitle = "Applied automatically across all brokers & bots",
                 )
                 Spacer(Modifier.height(10.dp))
 
@@ -505,11 +503,11 @@ fun RiskScreen(
                     onValueChange = { maxSpreadPips = RiskEngine.roundTo(it.toDouble(), 1) },
                 )
                 LabeledSlider(
-                    label = "Max Lot Per Trade",
+                    label = "Max Lot Per Trade (1–6000)",
                     valueText = "${TradeFormat.lots(maxLot)} lots",
                     value = maxLot.toFloat(),
-                    valueRange = 0.1f..20.0f,
-                    onValueChange = { maxLot = RiskEngine.roundTo(it.toDouble(), 1) },
+                    valueRange = 1f..6000f,
+                    onValueChange = { maxLot = RiskEngine.roundTo(it.toDouble(), 0) },
                 )
 
                 RuleToggleRow("Auto-Flatten on Drawdown Halt", flattenOnHalt) { flattenOnHalt = it }
@@ -535,7 +533,7 @@ fun RiskScreen(
                             ),
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = SignalEmerald, contentColor = Color(0xFF04130D)),
+                    colors = ButtonDefaults.buttonColors(containerColor = emerald, contentColor = cs.onPrimary),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().height(50.dp).testTag("save_risk_rules_button"),
                 ) {
@@ -550,14 +548,14 @@ fun RiskScreen(
         item {
             SectionHeader(
                 title = "Risk Audit Log (${snapshot.riskEvents.size})",
-                subtitle = "Immutable record of halts, order blocks & stop moves",
+                subtitle = "Immutable record of halts, $0.01 bot shields & stop moves",
             )
         }
 
         if (snapshot.riskEvents.isEmpty()) {
             item {
                 TerminalCard {
-                    Text("No risk events recorded yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("No risk events recorded yet.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 }
             }
         } else {
@@ -578,19 +576,20 @@ private fun DirectionToggle(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val cs = MaterialTheme.colorScheme
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .height(48.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) activeColor.copy(alpha = 0.2f) else SlateElevated)
-            .border(1.dp, if (selected) activeColor else SlateBorder, RoundedCornerShape(12.dp))
+            .background(if (selected) activeColor.copy(alpha = 0.2f) else cs.surfaceContainerHigh)
+            .border(1.dp, if (selected) activeColor else cs.outline, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            color = if (selected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (selected) activeColor else cs.onSurfaceVariant,
         )
     }
 }
@@ -603,16 +602,17 @@ private fun LabeledSlider(
     valueRange: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(label, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             Text(
                 valueText,
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = cs.onSurface,
             )
         }
         Slider(
@@ -620,9 +620,9 @@ private fun LabeledSlider(
             onValueChange = onValueChange,
             valueRange = valueRange,
             colors = SliderDefaults.colors(
-                thumbColor = SignalCyan,
-                activeTrackColor = SignalCyan,
-                inactiveTrackColor = SlateElevated,
+                thumbColor = cs.secondary,
+                activeTrackColor = cs.secondary,
+                inactiveTrackColor = cs.surfaceContainerHigh,
             ),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -635,18 +635,19 @@ private fun RuleToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface, modifier = Modifier.weight(1f))
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color(0xFF04130D),
-                checkedTrackColor = SignalEmerald,
+                checkedThumbColor = cs.onPrimary,
+                checkedTrackColor = cs.primary,
             ),
         )
     }
@@ -654,10 +655,11 @@ private fun RuleToggleRow(
 
 @Composable
 private fun RiskEventRow(event: RiskEvent) {
+    val cs = MaterialTheme.colorScheme
     val color = when (event.severityEnum) {
-        RiskEventSeverity.CRITICAL -> SignalCrimson
-        RiskEventSeverity.WARNING -> SignalAmber
-        RiskEventSeverity.INFO -> SignalCyan
+        RiskEventSeverity.CRITICAL -> cs.error
+        RiskEventSeverity.WARNING -> cs.tertiary
+        RiskEventSeverity.INFO -> cs.secondary
     }
     TerminalCard(contentPadding = 12.dp, borderColor = color.copy(alpha = 0.28f)) {
         Row(
@@ -677,7 +679,7 @@ private fun RiskEventRow(event: RiskEvent) {
         Text(
             text = event.detail,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = cs.onSurfaceVariant,
         )
     }
 }

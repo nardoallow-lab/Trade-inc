@@ -75,13 +75,10 @@ import com.example.ui.components.TerminalCard
 import com.example.ui.components.TradeFormat
 import com.example.ui.state.TradingSnapshot
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalCrimson
 import com.example.ui.theme.SignalCyan
 import com.example.ui.theme.SignalEmerald
-import com.example.ui.theme.SlateBorder
-import com.example.ui.theme.SlateCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -243,7 +240,7 @@ fun BrokersScreen(
             val accent = Color(preset.accentHex)
             val isPaidLocked = !preset.trustedFreeMt5
             TerminalCard(
-                borderColor = if (preset.trustedFreeMt5) SignalEmerald.copy(alpha = 0.45f) else SlateBorder,
+                borderColor = if (preset.trustedFreeMt5) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline,
                 modifier = Modifier
                     .clickable {
                         if (isPaidLocked) {
@@ -331,7 +328,7 @@ private fun BrokerConnectionCard(
     val accent = Color(preset.accentHex)
 
     TerminalCard(
-        borderColor = if (broker.defaultBroker) SignalCyan.copy(alpha = 0.65f) else SlateBorder,
+        borderColor = if (broker.defaultBroker) MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -372,7 +369,8 @@ private fun BrokerConnectionCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF0C1219))
+                .background(MaterialTheme.colorScheme.background)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                 .padding(horizontal = 10.dp, vertical = 6.dp),
         )
 
@@ -508,7 +506,7 @@ private fun AddBrokerModalSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ObsidianSurface,
+        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier = Modifier
@@ -714,7 +712,7 @@ private fun MultiBrokerProSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ObsidianSurface,
+        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier = Modifier

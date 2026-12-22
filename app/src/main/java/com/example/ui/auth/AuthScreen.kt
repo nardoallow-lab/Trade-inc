@@ -27,12 +27,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AutoGraph
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -64,14 +67,7 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
-import com.example.ui.theme.InkOnSignal
-import com.example.ui.theme.Obsidian
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.SignalCrimson
-import com.example.ui.theme.SignalCyan
-import com.example.ui.theme.SignalEmerald
-import com.example.ui.theme.SlateBorder
-import com.example.ui.theme.SlateCard
+import com.example.ui.theme.LocalIsDarkTheme
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -114,6 +110,8 @@ fun signOut(credentialManager: CredentialManager, scope: CoroutineScope) {
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
     onContinueAsGuest: () -> Unit = {},
+    isDarkMode: Boolean = true,
+    onToggleTheme: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -246,34 +244,58 @@ fun AuthScreen(
         }
     }
 
+    val cs = MaterialTheme.colorScheme
+    val isDark = LocalIsDarkTheme.current
+    val emerald = cs.primary
+    val cyan = cs.secondary
+    val amber = cs.tertiary
+    val crimson = cs.error
+    val onEmerald = cs.onPrimary
+
+    val screenBg = if (isDark) {
+        Brush.verticalGradient(colors = listOf(Color(0xFF061E1A), Color(0xFF140914), cs.background))
+    } else {
+        Brush.verticalGradient(colors = listOf(Color(0xFFE6F7F1), cs.background, Color(0xFFEFF4FB)))
+    }
+    val cardBg = if (isDark) {
+        Brush.verticalGradient(colors = listOf(Color(0xFF0D1528), Color(0xFF070B15)))
+    } else {
+        Brush.verticalGradient(colors = listOf(cs.surface, cs.surfaceVariant))
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color(0xFF061E1A), Color(0xFF140914), Obsidian),
-                ),
-            )
+            .background(screenBg)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
+        IconButton(
+            onClick = onToggleTheme,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .testTag("auth_theme_toggle_button"),
+        ) {
+            Icon(
+                imageVector = if (isDarkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                contentDescription = if (isDarkMode) "Switch to Light Mode" else "Switch to Dark Mode",
+                tint = if (isDarkMode) amber else cyan,
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 460.dp)
                 .verticalScroll(rememberScrollState())
                 .clip(RoundedCornerShape(20.dp))
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color(0xFF0D1528), Color(0xFF070B15)),
-                    ),
-                )
+                .background(cardBg)
                 .border(
                     width = 1.dp,
                     brush = Brush.linearGradient(
-                        colors = listOf(SignalEmerald.copy(alpha = 0.65f), SlateBorder, SignalCrimson.copy(alpha = 0.55f)),
+                        colors = listOf(emerald.copy(alpha = 0.65f), cs.outline, crimson.copy(alpha = 0.55f)),
                     ),
                     shape = RoundedCornerShape(20.dp),
                 )
@@ -289,9 +311,7 @@ fun AuthScreen(
                     .clip(RoundedCornerShape(24.dp))
                     .border(
                         width = 2.dp,
-                        brush = Brush.linearGradient(
-                            colors = listOf(SignalEmerald, SignalCrimson),
-                        ),
+                        brush = Brush.linearGradient(colors = listOf(emerald, crimson)),
                         shape = RoundedCornerShape(24.dp),
                     ),
             )
@@ -301,13 +321,13 @@ fun AuthScreen(
             Text(
                 text = "Trade Inc",
                 style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.onBackground,
+                color = cs.onBackground,
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 text = "Automated Multi-Broker Execution & Risk Desk",
                 style = MaterialTheme.typography.bodyLarge,
-                color = SignalCyan,
+                color = cyan,
                 textAlign = TextAlign.Center,
             )
 
@@ -316,21 +336,21 @@ fun AuthScreen(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 FeatureRow(
                     icon = Icons.Rounded.AccountBalance,
-                    accent = SignalEmerald,
-                    title = "IC Markets + Multi-Broker",
-                    subtitle = "Connect Pepperstone, OANDA v20, Eightcap, IBKR or custom REST bridges.",
+                    accent = emerald,
+                    title = "IC Markets & JustMarkets Free",
+                    subtitle = "Trusted MT5 logins free. Multi-Broker Pro unlocks Pepperstone, OANDA & custom REST.",
                 )
                 FeatureRow(
                     icon = Icons.Rounded.Shield,
-                    accent = SignalCyan,
-                    title = "Automated Risk Guard",
-                    subtitle = "Floor-rounded lot sizing, ATR/pip SL & TP, and daily drawdown auto-halt.",
+                    accent = cyan,
+                    title = "Trend Bots & $0.01 Loss Shield",
+                    subtitle = "Bots read live EMA trend before entry and cap simulated losses at -$0.01.",
                 )
                 FeatureRow(
                     icon = Icons.Rounded.AutoGraph,
-                    accent = Color(0xFFF59E0B),
-                    title = "Cloud-Synced Audit Trail",
-                    subtitle = "Strategies, broker profiles & closed trades saved securely to your account.",
+                    accent = amber,
+                    title = "MT5 Charts & 1–6000 Lots",
+                    subtitle = "Candles, Bars & Line charts, Light/Dark mode, and cloud-synced trade history.",
                 )
             }
 
@@ -340,7 +360,7 @@ fun AuthScreen(
                 Text(
                     text = errorMessage!!,
                     style = MaterialTheme.typography.bodySmall,
-                    color = SignalCrimson,
+                    color = crimson,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
@@ -350,8 +370,8 @@ fun AuthScreen(
                 onClick = ::startInteractiveSignIn,
                 enabled = !busy,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = SignalEmerald,
-                    contentColor = InkOnSignal,
+                    containerColor = emerald,
+                    contentColor = onEmerald,
                 ),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
@@ -361,7 +381,7 @@ fun AuthScreen(
             ) {
                 if (busyMethod == "native") {
                     CircularProgressIndicator(
-                        color = InkOnSignal,
+                        color = onEmerald,
                         strokeWidth = 2.5.dp,
                         modifier = Modifier.size(20.dp),
                     )
@@ -386,7 +406,7 @@ fun AuthScreen(
             ) {
                 if (busyMethod == "web") {
                     CircularProgressIndicator(
-                        color = SignalCyan,
+                        color = cyan,
                         strokeWidth = 2.5.dp,
                         modifier = Modifier.size(18.dp),
                     )
@@ -394,14 +414,14 @@ fun AuthScreen(
                     Icon(
                         imageVector = Icons.Rounded.Language,
                         contentDescription = null,
-                        tint = SignalCyan,
+                        tint = cyan,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = "Sign in via Web Browser",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = SignalCyan,
+                        color = cyan,
                     )
                 }
             }
@@ -445,8 +465,8 @@ private fun FeatureRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(SlateCard)
-            .border(1.dp, SlateBorder, RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

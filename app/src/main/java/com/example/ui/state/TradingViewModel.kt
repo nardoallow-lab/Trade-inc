@@ -26,6 +26,9 @@ import com.example.data.security.BrokerSecretVault
 import com.example.domain.market.BrokerPingResult
 import com.example.domain.market.MarketFeedEngine
 import com.example.domain.risk.RiskEngine
+import com.example.domain.strategy.FamousTraderBot
+import com.example.domain.strategy.FamousTraderCatalog
+import com.example.domain.strategy.PrecisionMode
 import com.example.domain.strategy.StrategyEvaluator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -81,6 +84,14 @@ class TradingViewModel(
 
     private val _testingBrokerId = MutableStateFlow<String?>(null)
     val testingBrokerId: StateFlow<String?> = _testingBrokerId.asStateFlow()
+
+    private val _precisionMode = MutableStateFlow(PrecisionMode.PINPOINT)
+    val precisionMode: StateFlow<PrecisionMode> = _precisionMode.asStateFlow()
+
+    fun setPrecisionMode(mode: PrecisionMode) {
+        _precisionMode.value = mode
+        emitSnackbar("Bot Judgment set to ${mode.label} (${mode.description})")
+    }
 
     private val _snackbarMessage = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarMessage: SharedFlow<String> = _snackbarMessage.asSharedFlow()
@@ -221,8 +232,21 @@ class TradingViewModel(
             val hitSl = if (isBuy) checkPrice <= trade.stopLossPrice else checkPrice >= trade.stopLossPrice
             val hitTp = if (isBuy) checkPrice >= trade.takeProfitPrice else checkPrice <= trade.takeProfitPrice
 
+            val pnl = RiskEngine.calculateFloatingPnlUsd(trade, quote)
+            val isBot = RiskEngine.isBotTrade(trade)
+            if (isBot && pnl <= -RiskEngine.MAX_BOT_LOSS_USD) {
+                closePosition(trade, "BOT_CAP_0.01", quote)
+                repository.logRiskEvent(
+                    currentUserId,
+                    RiskEventType.ORDER_BLOCKED,
+                    RiskEventSeverity.WARNING,
+                    "Bot $0.01 Loss Shield (${trade.symbol})",
+                    "Auto-closed ${trade.strategyName} at simulated -$0.01 cap to protect balance.",
+                )
+                continue
+            }
             if (hitSl) {
-                closePosition(trade, if (trade.breakEvenTriggered) "BE_STOP" else "SL_HIT", quote)
+                closePosition(trade, if (isBot) "BOT_CAP_0.01" else if (trade.breakEvenTriggered) "BE_STOP" else "SL_HIT", quote)
                 continue
             }
             if (hitTp) {
@@ -230,7 +254,26 @@ class TradingViewModel(
                 continue
             }
 
-            val pnl = RiskEngine.calculateFloatingPnlUsd(trade, quote)
+            // Smart Reversal Auto-Exit: exit bot trade early if opposite-direction confluence flips cleanly
+            if (isBot) {
+                val liveJudge = StrategyEvaluator.judgeMarket(
+                    quote = quote,
+                    maxSpreadPips = cfg.maxSpreadPips,
+                    minScorePct = _precisionMode.value.minScore,
+                )
+                if (liveJudge.qualified && liveJudge.action != null && liveJudge.action != trade.directionEnum) {
+                    closePosition(trade, "TREND_FLIP", quote)
+                    repository.logRiskEvent(
+                        currentUserId,
+                        RiskEventType.SYSTEM,
+                        RiskEventSeverity.INFO,
+                        "Smart Reversal Exit (${trade.symbol})",
+                        "Closed ${trade.strategyName} on ${liveJudge.scorePct}% opposite confluence (${liveJudge.verdictLabel}).",
+                    )
+                    continue
+                }
+            }
+
             if (cfg.breakEvenEnabled && !trade.breakEvenTriggered && pnl >= trade.riskAmountUsd && trade.riskAmountUsd > 0.0) {
                 val bePrice = RiskEngine.calculateBreakEvenStop(trade)
                 repository.updateTradeStop(currentUserId, trade.id, bePrice, true)
@@ -254,24 +297,31 @@ class TradingViewModel(
         if (!cfg.autoTradingEnabled || cfg.tradingHalted || activeBroker.environmentEnum != TradingEnvironment.PAPER_DEMO) {
             return
         }
+        val minScore = _precisionMode.value.minScore
         val nowMs = System.currentTimeMillis()
         for (strat in snap.strategies.filter { it.active }) {
             val lastMs = lastSignalAtMs[strat.id] ?: 0L
             if (nowMs - lastMs < 14_000L) continue
             val quote = quotes[strat.symbol] ?: continue
-            val signal = StrategyEvaluator.evaluate(strat, quote) ?: continue
+            val judgment = StrategyEvaluator.judgeMarket(quote, cfg.maxSpreadPips, minScore)
+            val signal = StrategyEvaluator.evaluate(strat, quote, cfg.maxSpreadPips, minScore)
+            if (signal == null) {
+                val reason = judgment.blockReason ?: "Waiting for ${strat.strategyTypeEnum.label} trigger"
+                repository.updateStrategyFields(
+                    currentUserId,
+                    strat.id,
+                    mapOf("lastSignal" to "HOLD ${judgment.scorePct}%/${minScore}% — $reason"),
+                )
+                continue
+            }
             lastSignalAtMs[strat.id] = nowMs
 
             val broker = snap.brokers.firstOrNull { it.id == strat.brokerId } ?: activeBroker
-            val plan = RiskEngine.calculatePositionPlan(
+            val plan = RiskEngine.calculateBotPositionPlan(
                 broker = broker,
                 quote = quote,
                 config = cfg,
                 direction = signal.direction,
-                riskPercent = strat.riskPerTradePct,
-                stopLossMode = strat.stopLossModeEnum,
-                fixedSlPips = strat.stopLossValue,
-                atrMultiplier = strat.stopLossValue,
                 riskRewardRatio = strat.riskRewardRatio,
                 openPositionsCount = snap.openTrades.size,
                 usedMarginUsd = snap.usedMarginUsd,
@@ -435,6 +485,7 @@ class TradingViewModel(
         atrMultiplier: Double,
         riskRewardRatio: Double,
         brokerId: String?,
+        overrideLots: Double? = null,
     ) {
         val snap = latestSnapshot ?: return
         val broker = snap.brokers.firstOrNull { it.id == brokerId } ?: snap.activeBroker ?: return
@@ -451,6 +502,7 @@ class TradingViewModel(
             riskRewardRatio = riskRewardRatio,
             openPositionsCount = snap.openTrades.size,
             usedMarginUsd = snap.usedMarginUsd,
+            overrideLots = overrideLots,
         )
         viewModelScope.launch {
             if (!plan.allowed) {
@@ -495,7 +547,13 @@ class TradingViewModel(
     private suspend fun closePosition(trade: TradeRecord, reason: String, quote: MarketQuote) {
         val snap = latestSnapshot ?: return
         val exitPrice = if (trade.directionEnum == TradeDirection.BUY) quote.bid else quote.ask
-        val pnlUsd = RiskEngine.calculateFloatingPnlUsd(trade, quote)
+        val rawPnl = RiskEngine.calculateFloatingPnlUsd(trade, quote)
+        val brokerForMode = snap.brokers.firstOrNull { it.id == trade.brokerId } ?: snap.activeBroker
+        val pnlUsd = if (RiskEngine.isBotTrade(trade) && brokerForMode?.environmentEnum == TradingEnvironment.PAPER_DEMO) {
+            RiskEngine.clampSimulatedBotPnl(rawPnl)
+        } else {
+            rawPnl
+        }
         val rMult = RiskEngine.rMultiple(trade, pnlUsd)
         repository.closeTrade(currentUserId, trade.id, exitPrice, pnlUsd, rMult, reason)
             .onSuccess {
@@ -697,6 +755,92 @@ class TradingViewModel(
             repository.addStrategy(currentUserId, strat)
                 .onSuccess { emitSnackbar("Deployed bot: $name") }
                 .onFailure { emitSnackbar(it.message ?: "Failed to deploy strategy.") }
+        }
+    }
+
+    fun deployFamousTraderBot(preset: FamousTraderBot) {
+        val snap = latestSnapshot ?: return
+        val broker = snap.activeBroker ?: snap.brokers.firstOrNull()
+        if (broker == null) {
+            emitSnackbar("Add a broker first before deploying legend bots.")
+            return
+        }
+        val alreadyExists = snap.strategies.any {
+            it.name.equals(preset.botName, ignoreCase = true) ||
+                (it.strategyType == preset.strategyType.name && it.symbol == preset.defaultSymbol)
+        }
+        if (alreadyExists) {
+            emitSnackbar("${preset.botName} is already in your bots list.")
+            return
+        }
+        viewModelScope.launch {
+            val strat = TradingStrategy(
+                userId = currentUserId,
+                brokerId = broker.id,
+                brokerName = broker.displayName,
+                name = preset.botName.take(60),
+                symbol = preset.defaultSymbol,
+                strategyType = preset.strategyType.name,
+                timeframe = preset.defaultTimeframe.name,
+                active = true,
+                riskPerTradePct = 0.5,
+                stopLossMode = StopLossMode.ATR_MULTIPLIER.name,
+                stopLossValue = 1.5,
+                riskRewardRatio = preset.riskRewardRatio.coerceIn(1.0, 10.0),
+                trailingEnabled = true,
+                trailingStopPips = 12.0,
+                breakEvenEnabled = true,
+                fastParam = preset.fastParam,
+                slowParam = preset.slowParam,
+                lastSignal = "${preset.traderName} armed · Trend guard + 0.01 lot / -$0.01 cap",
+            )
+            repository.addStrategy(currentUserId, strat)
+                .onSuccess { emitSnackbar("Deployed ${preset.traderName} (${preset.botName})") }
+                .onFailure { emitSnackbar(it.message ?: "Failed to deploy ${preset.botName}.") }
+        }
+    }
+
+    fun deployStarterLegendsPack() {
+        val snap = latestSnapshot ?: return
+        val broker = snap.activeBroker ?: snap.brokers.firstOrNull()
+        if (broker == null) {
+            emitSnackbar("Add a broker first before deploying legend bots.")
+            return
+        }
+        val pack = FamousTraderCatalog.bots.filter { it.id in FamousTraderCatalog.starterPackIds }
+        val toAdd = pack.filter { preset ->
+            snap.strategies.none { it.name.equals(preset.botName, ignoreCase = true) }
+        }
+        if (toAdd.isEmpty()) {
+            emitSnackbar("All 5 starter legend bots are already deployed.")
+            return
+        }
+        viewModelScope.launch {
+            var added = 0
+            for (preset in toAdd) {
+                val strat = TradingStrategy(
+                    userId = currentUserId,
+                    brokerId = broker.id,
+                    brokerName = broker.displayName,
+                    name = preset.botName.take(60),
+                    symbol = preset.defaultSymbol,
+                    strategyType = preset.strategyType.name,
+                    timeframe = preset.defaultTimeframe.name,
+                    active = true,
+                    riskPerTradePct = 0.5,
+                    stopLossMode = StopLossMode.ATR_MULTIPLIER.name,
+                    stopLossValue = 1.5,
+                    riskRewardRatio = preset.riskRewardRatio.coerceIn(1.0, 10.0),
+                    trailingEnabled = true,
+                    trailingStopPips = 12.0,
+                    breakEvenEnabled = true,
+                    fastParam = preset.fastParam,
+                    slowParam = preset.slowParam,
+                    lastSignal = "${preset.traderName} armed · Trend guard + 0.01 lot / -$0.01 cap",
+                )
+                if (repository.addStrategy(currentUserId, strat).isSuccess) added++
+            }
+            emitSnackbar("Deployed $added famous trader bot(s) with -$0.01 shield.")
         }
     }
 

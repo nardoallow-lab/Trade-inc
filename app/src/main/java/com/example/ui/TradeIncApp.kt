@@ -21,15 +21,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.AutoGraph
-import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.CandlestickChart
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material.icons.rounded.AutoGraph
-import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.CandlestickChart
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,7 +58,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -85,13 +86,6 @@ import com.example.ui.screens.StrategiesScreen
 import com.example.ui.state.TradingSnapshot
 import com.example.ui.state.TradingViewModel
 import com.example.ui.state.UiState
-import com.example.ui.theme.Obsidian
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.SignalAmber
-import com.example.ui.theme.SignalCrimson
-import com.example.ui.theme.SignalCyan
-import com.example.ui.theme.SignalEmerald
-import com.example.ui.theme.SlateBorderSubtle
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -103,15 +97,18 @@ private enum class TerminalTab(
     val unselectedIcon: ImageVector,
     val testTag: String,
 ) {
-    OVERVIEW("Desk", Icons.Rounded.Dashboard, Icons.Outlined.Dashboard, "nav_overview"),
-    STRATEGIES("Bots", Icons.Rounded.AutoGraph, Icons.Outlined.AutoGraph, "nav_strategies"),
+    OVERVIEW("Desk", Icons.Rounded.CandlestickChart, Icons.Outlined.CandlestickChart, "nav_overview"),
+    STRATEGIES("Bots", Icons.Rounded.SmartToy, Icons.Outlined.SmartToy, "nav_strategies"),
     RISK("Risk", Icons.Rounded.Shield, Icons.Outlined.Shield, "nav_risk"),
     BROKERS("Brokers", Icons.Rounded.AccountBalance, Icons.Outlined.AccountBalance, "nav_brokers"),
-    JOURNAL("Journal", Icons.Rounded.ReceiptLong, Icons.Outlined.ReceiptLong, "nav_journal"),
+    JOURNAL("History", Icons.Rounded.History, Icons.Outlined.History, "nav_journal"),
 }
 
 @Composable
-fun TradeIncApp() {
+fun TradeIncApp(
+    isDarkMode: Boolean = true,
+    onToggleTheme: () -> Unit = {},
+) {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var guestDemoMode by remember { mutableStateOf(false) }
 
@@ -132,6 +129,8 @@ fun TradeIncApp() {
             AuthenticatedTerminal(
                 currentUserId = user.uid,
                 isLocalDemo = false,
+                isDarkMode = isDarkMode,
+                onToggleTheme = onToggleTheme,
                 onExitDemo = {},
             )
         }
@@ -139,6 +138,8 @@ fun TradeIncApp() {
             AuthenticatedTerminal(
                 currentUserId = "local_demo",
                 isLocalDemo = true,
+                isDarkMode = isDarkMode,
+                onToggleTheme = onToggleTheme,
                 onExitDemo = { guestDemoMode = false },
             )
         }
@@ -148,6 +149,8 @@ fun TradeIncApp() {
                 currentUser = Firebase.auth.currentUser
             },
             onContinueAsGuest = { guestDemoMode = true },
+            isDarkMode = isDarkMode,
+            onToggleTheme = onToggleTheme,
         )
     }
 }
@@ -156,6 +159,8 @@ fun TradeIncApp() {
 private fun AuthenticatedTerminal(
     currentUserId: String,
     isLocalDemo: Boolean,
+    isDarkMode: Boolean,
+    onToggleTheme: () -> Unit,
     onExitDemo: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -188,6 +193,7 @@ private fun AuthenticatedTerminal(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val pingResults by viewModel.pingResults.collectAsStateWithLifecycle()
     val testingBrokerId by viewModel.testingBrokerId.collectAsStateWithLifecycle()
+    val precisionMode by viewModel.precisionMode.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var activeTab by remember { mutableStateOf(TerminalTab.OVERVIEW) }
 
@@ -197,15 +203,21 @@ private fun AuthenticatedTerminal(
         }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Obsidian)) {
+    val cs = MaterialTheme.colorScheme
+    val emerald = cs.primary
+    val cyan = cs.secondary
+    val amber = cs.tertiary
+    val crimson = cs.error
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(cs.background)) {
         val useRail = maxWidth >= 700.dp
         val halted = (uiState as? UiState.Success)?.data?.riskConfig?.tradingHalted == true
 
         Row(modifier = Modifier.fillMaxSize()) {
             if (useRail) {
                 NavigationRail(
-                    containerColor = ObsidianSurface,
-                    modifier = Modifier.border(1.dp, SlateBorderSubtle),
+                    containerColor = cs.surface,
+                    modifier = Modifier.border(1.dp, cs.outlineVariant),
                 ) {
                     TerminalTab.entries.forEach { tab ->
                         val selected = activeTab == tab
@@ -221,16 +233,17 @@ private fun AuthenticatedTerminal(
             }
 
             Scaffold(
-                containerColor = Obsidian,
+                containerColor = cs.background,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 contentWindowInsets = WindowInsets.navigationBars,
                 topBar = {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(ObsidianSurface)
+                            .background(cs.surface)
+                            .border(width = 1.dp, color = cs.outlineVariant)
                             .statusBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -240,11 +253,11 @@ private fun AuthenticatedTerminal(
                                 contentDescription = "Trade Inc logo",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(36.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .border(
                                         width = 1.5.dp,
-                                        brush = Brush.linearGradient(listOf(SignalEmerald, SignalCrimson)),
+                                        brush = Brush.linearGradient(listOf(emerald, crimson)),
                                         shape = RoundedCornerShape(10.dp),
                                     ),
                             )
@@ -253,12 +266,12 @@ private fun AuthenticatedTerminal(
                                 Text(
                                     text = "Trade Inc",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onBackground,
+                                    color = cs.onBackground,
                                 )
                                 Text(
                                     text = activeTab.label.uppercase() + " TERMINAL",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = SignalCyan,
+                                    color = cyan,
                                 )
                             }
                         }
@@ -266,17 +279,27 @@ private fun AuthenticatedTerminal(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (isLocalDemo) {
                                 StatusPill(
-                                    text = "FREE DEMO",
-                                    color = SignalAmber,
+                                    text = "DEMO",
+                                    color = amber,
                                     showDot = true,
                                 )
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(5.dp))
                             }
                             StatusPill(
                                 text = if (halted) "HALTED" else "GUARD ON",
-                                color = if (halted) SignalCrimson else SignalEmerald,
+                                color = if (halted) crimson else emerald,
                                 showDot = true,
                             )
+                            IconButton(
+                                onClick = onToggleTheme,
+                                modifier = Modifier.testTag("theme_toggle_button"),
+                            ) {
+                                Icon(
+                                    imageVector = if (isDarkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                    contentDescription = if (isDarkMode) "Switch to Light Mode" else "Switch to Dark Mode",
+                                    tint = if (isDarkMode) amber else cyan,
+                                )
+                            }
                             IconButton(
                                 onClick = {
                                     if (isLocalDemo) onExitDemo()
@@ -287,7 +310,7 @@ private fun AuthenticatedTerminal(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.Logout,
                                     contentDescription = if (isLocalDemo) "Sign in with Google" else "Sign out",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = cs.onSurfaceVariant,
                                 )
                             }
                         }
@@ -296,7 +319,7 @@ private fun AuthenticatedTerminal(
                 bottomBar = {
                     if (!useRail) {
                         NavigationBar(
-                            containerColor = ObsidianSurface,
+                            containerColor = cs.surface,
                             tonalElevation = 0.dp,
                             windowInsets = WindowInsets.navigationBars,
                         ) {
@@ -308,11 +331,11 @@ private fun AuthenticatedTerminal(
                                     icon = { Icon(if (selected) tab.selectedIcon else tab.unselectedIcon, contentDescription = tab.label) },
                                     label = { Text(tab.label, maxLines = 1) },
                                     colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = SignalEmerald,
-                                        selectedTextColor = SignalEmerald,
-                                        indicatorColor = SignalEmerald.copy(alpha = 0.14f),
-                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedIconColor = emerald,
+                                        selectedTextColor = emerald,
+                                        indicatorColor = emerald.copy(alpha = 0.14f),
+                                        unselectedIconColor = cs.onSurfaceVariant,
+                                        unselectedTextColor = cs.onSurfaceVariant,
                                     ),
                                     modifier = Modifier.testTag(tab.testTag),
                                 )
@@ -329,18 +352,18 @@ private fun AuthenticatedTerminal(
                 ) {
                     when (val state = uiState) {
                         UiState.Loading -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = SignalEmerald)
+                            CircularProgressIndicator(color = emerald)
                             Spacer(Modifier.size(12.dp))
-                            Text("Syncing brokers & risk rules…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Syncing brokers & risk rules…", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         }
 
                         is UiState.Error -> Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.padding(24.dp),
                         ) {
-                            Text("Connection Issue", style = MaterialTheme.typography.headlineMedium, color = SignalCrimson)
+                            Text("Connection Issue", style = MaterialTheme.typography.headlineMedium, color = crimson)
                             Spacer(Modifier.size(6.dp))
-                            Text(state.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(state.message, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                         }
 
                         is UiState.Success -> TerminalTabContent(
@@ -349,6 +372,7 @@ private fun AuthenticatedTerminal(
                             viewModel = viewModel,
                             pingResults = pingResults,
                             testingBrokerId = testingBrokerId,
+                            precisionMode = precisionMode,
                             isLocalDemo = isLocalDemo,
                             onRequestSignIn = onExitDemo,
                             onNavigate = { activeTab = it },
@@ -367,6 +391,7 @@ private fun TerminalTabContent(
     viewModel: TradingViewModel,
     pingResults: Map<String, com.example.domain.market.BrokerPingResult>,
     testingBrokerId: String?,
+    precisionMode: com.example.domain.strategy.PrecisionMode,
     isLocalDemo: Boolean,
     onRequestSignIn: () -> Unit,
     onNavigate: (TerminalTab) -> Unit,
@@ -388,9 +413,13 @@ private fun TerminalTabContent(
 
         TerminalTab.STRATEGIES -> StrategiesScreen(
             snapshot = snapshot,
+            precisionMode = precisionMode,
+            onSetPrecisionMode = viewModel::setPrecisionMode,
             onToggleActive = viewModel::toggleStrategyActive,
             onDelete = viewModel::deleteStrategy,
             onCreateStrategy = viewModel::addStrategy,
+            onDeployLegendBot = viewModel::deployFamousTraderBot,
+            onDeployStarterPack = viewModel::deployStarterLegendsPack,
         )
 
         TerminalTab.RISK -> RiskScreen(
@@ -398,7 +427,9 @@ private fun TerminalTabContent(
             onUpdateRiskConfig = viewModel::updateRiskConfig,
             onResetBreaker = viewModel::resetCircuitBreakerAndStartNewDay,
             onSimulateBreach = viewModel::simulateDailyDrawdownBreach,
-            onExecuteSizedOrder = viewModel::executeQuickOrder,
+            onExecuteSizedOrder = { sym, dir, riskPct, slMode, fixedSl, atrMult, rr, brokerId ->
+                viewModel.executeQuickOrder(sym, dir, riskPct, slMode, fixedSl, atrMult, rr, brokerId, null)
+            },
         )
 
         TerminalTab.BROKERS -> BrokersScreen(
