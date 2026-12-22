@@ -1,5 +1,6 @@
 package com.example.data.firebase
 
+import com.example.data.TradingDataSource
 import com.example.data.model.BrokerAccount
 import com.example.data.model.RiskConfig
 import com.example.data.model.RiskEvent
@@ -25,7 +26,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-class TradingRepository(private val db: FirebaseFirestore) {
+class TradingRepository(private val db: FirebaseFirestore) : TradingDataSource {
 
     private fun userRoot(uid: String) = db.collection("users").document(uid)
     private fun brokersCol(uid: String) = userRoot(uid).collection("brokers")
@@ -34,7 +35,7 @@ class TradingRepository(private val db: FirebaseFirestore) {
     private fun settingsDoc(uid: String) = userRoot(uid).collection("settings").document(RISK_DOC_ID)
     private fun eventsCol(uid: String) = userRoot(uid).collection("risk_events")
 
-    fun observeBrokers(uid: String): Flow<List<BrokerAccount>> = callbackFlow {
+    override fun observeBrokers(uid: String): Flow<List<BrokerAccount>> = callbackFlow {
         val path = "users/$uid/brokers"
         val reg: ListenerRegistration = brokersCol(uid)
             .addSnapshotListener { snap, err ->
@@ -51,7 +52,7 @@ class TradingRepository(private val db: FirebaseFirestore) {
         awaitClose { reg.remove() }
     }
 
-    fun observeStrategies(uid: String): Flow<List<TradingStrategy>> = callbackFlow {
+    override fun observeStrategies(uid: String): Flow<List<TradingStrategy>> = callbackFlow {
         val path = "users/$uid/strategies"
         val reg: ListenerRegistration = strategiesCol(uid)
             .addSnapshotListener { snap, err ->
@@ -68,7 +69,7 @@ class TradingRepository(private val db: FirebaseFirestore) {
         awaitClose { reg.remove() }
     }
 
-    fun observeTrades(uid: String): Flow<List<TradeRecord>> = callbackFlow {
+    override fun observeTrades(uid: String): Flow<List<TradeRecord>> = callbackFlow {
         val path = "users/$uid/trades"
         val reg: ListenerRegistration = tradesCol(uid)
             .orderBy("openedAt", Query.Direction.DESCENDING)
@@ -86,7 +87,7 @@ class TradingRepository(private val db: FirebaseFirestore) {
         awaitClose { reg.remove() }
     }
 
-    fun observeRiskConfig(uid: String): Flow<RiskConfig> = callbackFlow {
+    override fun observeRiskConfig(uid: String): Flow<RiskConfig> = callbackFlow {
         val path = "users/$uid/settings/$RISK_DOC_ID"
         val reg: ListenerRegistration = settingsDoc(uid)
             .addSnapshotListener { snap, err ->
@@ -101,7 +102,7 @@ class TradingRepository(private val db: FirebaseFirestore) {
         awaitClose { reg.remove() }
     }
 
-    fun observeRiskEvents(uid: String): Flow<List<RiskEvent>> = callbackFlow {
+    override fun observeRiskEvents(uid: String): Flow<List<RiskEvent>> = callbackFlow {
         val path = "users/$uid/risk_events"
         val reg: ListenerRegistration = eventsCol(uid)
             .orderBy("createdAt", Query.Direction.DESCENDING)
@@ -119,7 +120,7 @@ class TradingRepository(private val db: FirebaseFirestore) {
         awaitClose { reg.remove() }
     }
 
-    suspend fun ensureSeededForNewUser(uid: String): Result<Unit> = runCatching {
+    override suspend fun ensureSeededForNewUser(uid: String): Result<Unit> = runCatching {
         val cfgSnap = settingsDoc(uid).get().await()
         val brokerSnap = brokersCol(uid).limit(1).get().await()
         val batch = db.batch()
@@ -132,10 +133,10 @@ class TradingRepository(private val db: FirebaseFirestore) {
                 mapOf(
                     "userId" to uid,
                     "brokerKey" to "ic_markets",
-                    "displayName" to "IC Markets Raw",
-                    "protocol" to "CTRADER_OPEN_API",
+                    "displayName" to "IC Markets MT5",
+                    "protocol" to "MT5_BRIDGE_REST",
                     "environment" to "PAPER_DEMO",
-                    "serverHost" to "demo.ctraderapi.com",
+                    "serverHost" to "https://icmarkets-mt5-demo.tradeinc.app/v1",
                     "accountNumber" to "ICM-501928",
                     "baseCurrency" to "USD",
                     "balance" to 10000.0,
@@ -145,7 +146,32 @@ class TradingRepository(private val db: FirebaseFirestore) {
                     "connected" to true,
                     "defaultBroker" to true,
                     "hasStoredApiToken" to false,
-                    "notes" to "Default simulated Raw Spread desk",
+                    "notes" to "Trusted MT5 · Free login paper demo",
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+            )
+
+            val justMarketsRef = brokersCol(uid).document("just_markets_default")
+            batch.set(
+                justMarketsRef,
+                mapOf(
+                    "userId" to uid,
+                    "brokerKey" to "just_markets",
+                    "displayName" to "JustMarkets MT5",
+                    "protocol" to "MT5_BRIDGE_REST",
+                    "environment" to "PAPER_DEMO",
+                    "serverHost" to "https://justmarkets-mt5-demo.tradeinc.app/v1",
+                    "accountNumber" to "JM-318402",
+                    "baseCurrency" to "USD",
+                    "balance" to 10000.0,
+                    "equity" to 10000.0,
+                    "leverage" to 500,
+                    "commissionPerLot" to 6.0,
+                    "connected" to true,
+                    "defaultBroker" to false,
+                    "hasStoredApiToken" to false,
+                    "notes" to "Trusted MT5 · Free login paper demo",
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ),
@@ -157,7 +183,7 @@ class TradingRepository(private val db: FirebaseFirestore) {
                 mapOf(
                     "userId" to uid,
                     "brokerId" to defaultBrokerRef.id,
-                    "brokerName" to "IC Markets Raw",
+                    "brokerName" to "IC Markets MT5",
                     "name" to "EURUSD London Guard",
                     "symbol" to "EURUSD",
                     "strategyType" to StrategyType.EMA_CROSSOVER.name,
@@ -189,7 +215,7 @@ class TradingRepository(private val db: FirebaseFirestore) {
                     "eventType" to RiskEventType.SYSTEM.name,
                     "severity" to RiskEventSeverity.INFO.name,
                     "title" to "Trade Inc Guard Initialized",
-                    "detail" to "IC Markets Raw demo desk ready with 3.0% daily drawdown circuit breaker.",
+                    "detail" to "IC Markets MT5 & JustMarkets MT5 free desks ready with 3.0% daily drawdown circuit breaker.",
                     "createdAt" to FieldValue.serverTimestamp(),
                 ),
             )
@@ -232,7 +258,7 @@ class TradingRepository(private val db: FirebaseFirestore) {
         FirestoreErrorHandler.handleFirestoreError(err, FirestoreOperationType.WRITE, "users/$uid/seed")
     }
 
-    suspend fun addBroker(uid: String, broker: BrokerAccount, makeDefault: Boolean): Result<String> = runCatching {
+    override suspend fun addBroker(uid: String, broker: BrokerAccount, makeDefault: Boolean): Result<String> = runCatching {
         val col = brokersCol(uid)
         val newRef = col.document()
         val existing = if (makeDefault) col.get().await().documents else emptyList()
@@ -273,7 +299,7 @@ class TradingRepository(private val db: FirebaseFirestore) {
         FirestoreErrorHandler.handleFirestoreError(err, FirestoreOperationType.CREATE, "users/$uid/brokers")
     }
 
-    suspend fun setDefaultBroker(uid: String, brokerId: String, allBrokerIds: List<String>): Result<Unit> = runCatching {
+    override suspend fun setDefaultBroker(uid: String, brokerId: String, allBrokerIds: List<String>): Result<Unit> = runCatching {
         val batch = db.batch()
         allBrokerIds.forEach { id ->
             batch.update(
@@ -290,7 +316,7 @@ class TradingRepository(private val db: FirebaseFirestore) {
         FirestoreErrorHandler.handleFirestoreError(err, FirestoreOperationType.UPDATE, "users/$uid/brokers/$brokerId")
     }
 
-    suspend fun updateBrokerFields(uid: String, brokerId: String, fields: Map<String, Any>): Result<Unit> = runCatching {
+    override suspend fun updateBrokerFields(uid: String, brokerId: String, fields: Map<String, Any>): Result<Unit> = runCatching {
         val payload = fields.toMutableMap().apply {
             remove("id")
             put("updatedAt", FieldValue.serverTimestamp())
@@ -301,14 +327,14 @@ class TradingRepository(private val db: FirebaseFirestore) {
         FirestoreErrorHandler.handleFirestoreError(err, FirestoreOperationType.UPDATE, "users/$uid/brokers/$brokerId")
     }
 
-    suspend fun deleteBroker(uid: String, brokerId: String): Result<Unit> = runCatching {
+    override suspend fun deleteBroker(uid: String, brokerId: String): Result<Unit> = runCatching {
         brokersCol(uid).document(brokerId).delete().await()
         Unit
     }.onFailure { err ->
         FirestoreErrorHandler.handleFirestoreError(err, FirestoreOperationType.DELETE, "users/$uid/brokers/$brokerId")
     }
 
-    suspend fun addStrategy(uid: String, strategy: TradingStrategy): Result<String> = runCatching {
+    override suspend fun addStrategy(uid: String, strategy: TradingStrategy): Result<String> = runCatching {
         val ref = strategiesCol(uid).document()
         ref.set(
             mapOf(
@@ -342,7 +368,7 @@ class TradingRepository(private val db: FirebaseFirestore) {
         FirestoreErrorHandler.handleFirestoreError(err, FirestoreOperationType.CREATE, "users/$uid/strategies")
     }
 
-    suspend fun updateStrategyFields(uid: String, strategyId: String, fields: Map<String, Any>): Result<Unit> = runCatching {
+    override suspend fun updateStrategyFields(uid: String, strategyId: String, fields: Map<String, Any>): Result<Unit> = runCatching {
         val payload = fields.toMutableMap().apply {
             remove("id")
             put("updatedAt", FieldValue.serverTimestamp())
@@ -353,14 +379,14 @@ class TradingRepository(private val db: FirebaseFirestore) {
         FirestoreErrorHandler.handleFirestoreError(err, FirestoreOperationType.UPDATE, "users/$uid/strategies/$strategyId")
     }
 
-    suspend fun deleteStrategy(uid: String, strategyId: String): Result<Unit> = runCatching {
+    override suspend fun deleteStrategy(uid: String, strategyId: String): Result<Unit> = runCatching {
         strategiesCol(uid).document(strategyId).delete().await()
         Unit
     }.onFailure { err ->
         FirestoreErrorHandler.handleFirestoreError(err, FirestoreOperationType.DELETE, "users/$uid/strategies/$strategyId")
     }
 
-    suspend fun createTrade(uid: String, trade: TradeRecord): Result<String> = runCatching {
+    override suspend fun createTrade(uid: String, trade: TradeRecord): Result<String> = runCatching {
         val ref = tradesCol(uid).document()
         ref.set(
             mapOf(
@@ -394,7 +420,7 @@ class TradingRepository(private val db: FirebaseFirestore) {
         FirestoreErrorHandler.handleFirestoreError(err, FirestoreOperationType.CREATE, "users/$uid/trades")
     }
 
-    suspend fun updateTradeStop(
+    override suspend fun updateTradeStop(
         uid: String,
         tradeId: String,
         newStopLossPrice: Double,
@@ -412,7 +438,7 @@ class TradingRepository(private val db: FirebaseFirestore) {
         FirestoreErrorHandler.handleFirestoreError(err, FirestoreOperationType.UPDATE, "users/$uid/trades/$tradeId")
     }
 
-    suspend fun closeTrade(
+    override suspend fun closeTrade(
         uid: String,
         tradeId: String,
         exitPrice: Double,
@@ -436,7 +462,7 @@ class TradingRepository(private val db: FirebaseFirestore) {
         FirestoreErrorHandler.handleFirestoreError(err, FirestoreOperationType.UPDATE, "users/$uid/trades/$tradeId")
     }
 
-    suspend fun updateRiskConfig(uid: String, fields: Map<String, Any>): Result<Unit> = runCatching {
+    override suspend fun updateRiskConfig(uid: String, fields: Map<String, Any>): Result<Unit> = runCatching {
         val payload = fields.toMutableMap().apply {
             remove("id")
             put("updatedAt", FieldValue.serverTimestamp())
@@ -447,7 +473,7 @@ class TradingRepository(private val db: FirebaseFirestore) {
         FirestoreErrorHandler.handleFirestoreError(err, FirestoreOperationType.UPDATE, "users/$uid/settings/$RISK_DOC_ID")
     }
 
-    suspend fun logRiskEvent(
+    override suspend fun logRiskEvent(
         uid: String,
         type: RiskEventType,
         severity: RiskEventSeverity,

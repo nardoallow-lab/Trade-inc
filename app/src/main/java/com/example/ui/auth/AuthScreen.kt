@@ -17,19 +17,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AutoGraph
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,6 +77,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -105,6 +113,7 @@ fun signOut(credentialManager: CredentialManager, scope: CoroutineScope) {
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
+    onContinueAsGuest: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -113,7 +122,8 @@ fun AuthScreen(
     val scope = rememberCoroutineScope()
     val serverClientId = remember(context) { context.getString(R.string.default_web_client_id) }
 
-    var busy by remember { mutableStateOf(false) }
+    var busyMethod by remember { mutableStateOf<String?>(null) }
+    val busy = busyMethod != null
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     suspend fun exchangeGoogleCredential(credential: androidx.credentials.Credential) {
@@ -129,13 +139,34 @@ fun AuthScreen(
         }
     }
 
+    // Complete any in-flight web OAuth redirect if Android recreated the Activity.
+    LaunchedEffect(Unit) {
+        if (Firebase.auth.currentUser != null) return@LaunchedEffect
+        val pendingTask = Firebase.auth.pendingAuthResult ?: return@LaunchedEffect
+        busyMethod = "web"
+        try {
+            pendingTask.await()
+            onAuthSuccess()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Pending web login failed: ${e.message}", e)
+            errorMessage = e.localizedMessage ?: "Web login could not be completed."
+        } finally {
+            busyMethod = null
+        }
+    }
+
     // Attempt silent auto-sign-in once if an authorized Google credential is already cached.
     LaunchedEffect(activity) {
-        if (activity == null || Firebase.auth.currentUser != null) return@LaunchedEffect
+        if (activity == null || Firebase.auth.currentUser != null || Firebase.auth.pendingAuthResult != null) {
+            return@LaunchedEffect
+        }
         try {
             val autoOption = GetGoogleIdOption.Builder()
                 .setServerClientId(serverClientId)
                 .setFilterByAuthorizedAccounts(true)
+                .setAutoSelectEnabled(true)
                 .build()
             val req = GetCredentialRequest.Builder()
                 .addCredentialOption(autoOption)
@@ -146,8 +177,8 @@ fun AuthScreen(
             throw e
         } catch (_: NoCredentialException) {
             // Normal on first launch before the user signs in interactively.
-        } catch (_: GetCredentialCancellationException) {
-            // User dismissed silent sheet.
+        } catch (e: GetCredentialCancellationException) {
+            Log.w(TAG, "Silent Google Sign-In cancelled or dismissed: ${e.message}", e)
         } catch (e: Exception) {
             Log.d(TAG, "Silent sign-in skipped: ${e.message}")
         }
@@ -160,7 +191,7 @@ fun AuthScreen(
             return
         }
         errorMessage = null
-        busy = true
+        busyMethod = "native"
         scope.launch {
             try {
                 val option = GetSignInWithGoogleOption.Builder(serverClientId).build()
@@ -171,13 +202,46 @@ fun AuthScreen(
                 exchangeGoogleCredential(resp.credential)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: GetCredentialCancellationException) {
+            } catch (e: GetCredentialCancellationException) {
+                Log.w(TAG, "Google Sign-In cancelled or dismissed: ${e.message}", e)
                 errorMessage = null
             } catch (e: Exception) {
                 Log.e(TAG, "Interactive Google Sign-In failed", e)
-                errorMessage = e.localizedMessage ?: "Sign-in failed. Please try again."
+                errorMessage = e.localizedMessage ?: "Sign-in failed. Try Web Browser login below."
             } finally {
-                busy = false
+                busyMethod = null
+            }
+        }
+    }
+
+    fun startWebGoogleSignIn() {
+        val hostActivity = activity
+        if (hostActivity == null) {
+            errorMessage = "Unable to open browser login from this context."
+            return
+        }
+        errorMessage = null
+        busyMethod = "web"
+        scope.launch {
+            try {
+                val provider = OAuthProvider.newBuilder("google.com")
+                    .addCustomParameter("prompt", "select_account")
+                    .build()
+                Firebase.auth.startActivityForSignInWithProvider(hostActivity, provider).await()
+                onAuthSuccess()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.localizedMessage.orEmpty()
+                if (msg.contains("canceled", ignoreCase = true) || msg.contains("cancelled", ignoreCase = true)) {
+                    Log.w(TAG, "Web browser sign-in cancelled: $msg", e)
+                    errorMessage = null
+                } else {
+                    Log.e(TAG, "Web browser Google Sign-In failed", e)
+                    errorMessage = msg.ifBlank { "Web login failed. Please try again." }
+                }
+            } finally {
+                busyMethod = null
             }
         }
     }
@@ -187,9 +251,11 @@ fun AuthScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xFF0E1721), Obsidian, Obsidian),
+                    colors = listOf(Color(0xFF061E1A), Color(0xFF140914), Obsidian),
                 ),
             )
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -197,20 +263,37 @@ fun AuthScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 460.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(ObsidianSurface)
-                .border(1.dp, SlateBorder, RoundedCornerShape(24.dp))
+                .verticalScroll(rememberScrollState())
+                .clip(RoundedCornerShape(20.dp))
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color(0xFF0D1528), Color(0xFF070B15)),
+                    ),
+                )
+                .border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(SignalEmerald.copy(alpha = 0.65f), SlateBorder, SignalCrimson.copy(alpha = 0.55f)),
+                    ),
+                    shape = RoundedCornerShape(20.dp),
+                )
                 .padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Image(
-                painter = painterResource(id = R.drawable.trade_inc_icon_fg_1797928282738),
-                contentDescription = "Trade Inc logo",
+                painter = painterResource(id = R.drawable.trade_inc_cyber_logo_1797934969382),
+                contentDescription = "Trade Inc green speedster vs red bull logo",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(84.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .border(1.dp, SignalEmerald.copy(alpha = 0.45f), RoundedCornerShape(22.dp)),
+                    .size(104.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .border(
+                        width = 2.dp,
+                        brush = Brush.linearGradient(
+                            colors = listOf(SignalEmerald, SignalCrimson),
+                        ),
+                        shape = RoundedCornerShape(24.dp),
+                    ),
             )
 
             Spacer(Modifier.height(18.dp))
@@ -276,7 +359,7 @@ fun AuthScreen(
                     .height(54.dp)
                     .testTag("google_sign_in_button"),
             ) {
-                if (busy) {
+                if (busyMethod == "native") {
                     CircularProgressIndicator(
                         color = InkOnSignal,
                         strokeWidth = 2.5.dp,
@@ -290,9 +373,59 @@ fun AuthScreen(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
+
+            OutlinedButton(
+                onClick = ::startWebGoogleSignIn,
+                enabled = !busy,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("web_google_sign_in_button"),
+            ) {
+                if (busyMethod == "web") {
+                    CircularProgressIndicator(
+                        color = SignalCyan,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(18.dp),
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Language,
+                        contentDescription = null,
+                        tint = SignalCyan,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Sign in via Web Browser",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = SignalCyan,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            TextButton(
+                onClick = onContinueAsGuest,
+                enabled = !busy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("guest_demo_button"),
+            ) {
+                Text(
+                    text = "Continue Free · IC Markets & JustMarkets (MT5)",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
             Text(
-                text = "Paper Demo mode is enabled by default for risk-free strategy testing. API tokens remain encrypted on-device only.",
+                text = "IC Markets MT5 and JustMarkets MT5 are free trusted logins. Adding any other broker requires a paid Multi-Broker Pro plan.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

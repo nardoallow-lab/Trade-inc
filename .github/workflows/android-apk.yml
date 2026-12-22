@@ -1,4 +1,4 @@
-name: Build Trade Inc APK
+name: Build Trade Inc v2.0 APK
 
 on:
   push:
@@ -54,9 +54,9 @@ jobs:
       - name: Build Debug APK
         run: gradle :app:assembleDebug
 
-      - name: Upload Trade Inc Debug APK
+      - name: Upload Trade Inc v2.0 Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Trade-Inc-debug-apk
+          name: Trade-Inc-v2.0-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14

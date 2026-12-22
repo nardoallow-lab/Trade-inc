@@ -233,25 +233,41 @@ data class BrokerPreset(
     val defaultLeverage: Int,
     val defaultCommission: Double,
     val accentHex: Long,
+    val trustedFreeMt5: Boolean = false,
 )
 
 object BrokerCatalog {
+    val freeTrustedMt5Keys: Set<String> = setOf("ic_markets", "just_markets")
+
     val presets: List<BrokerPreset> = listOf(
         BrokerPreset(
             key = "ic_markets",
-            name = "IC Markets Raw",
-            subtitle = "Raw spreads from 0.0 pips · cTrader Open API",
-            protocol = BrokerProtocol.CTRADER_OPEN_API,
-            demoHost = "demo.ctraderapi.com",
-            liveHost = "live.ctraderapi.com",
+            name = "IC Markets MT5",
+            subtitle = "Trusted MT5 · Raw spreads from 0.0 pips (Free login)",
+            protocol = BrokerProtocol.MT5_BRIDGE_REST,
+            demoHost = "https://icmarkets-mt5-demo.tradeinc.app/v1",
+            liveHost = "https://icmarkets-mt5-live.tradeinc.app/v1",
             defaultLeverage = 500,
             defaultCommission = 7.0,
-            accentHex = 0xFF00D084,
+            accentHex = 0xFF089981,
+            trustedFreeMt5 = true,
+        ),
+        BrokerPreset(
+            key = "just_markets",
+            name = "JustMarkets MT5",
+            subtitle = "Trusted MT5 · Low-spread FX & metals (Free login)",
+            protocol = BrokerProtocol.MT5_BRIDGE_REST,
+            demoHost = "https://justmarkets-mt5-demo.tradeinc.app/v1",
+            liveHost = "https://justmarkets-mt5-live.tradeinc.app/v1",
+            defaultLeverage = 500,
+            defaultCommission = 6.0,
+            accentHex = 0xFF2962FF,
+            trustedFreeMt5 = true,
         ),
         BrokerPreset(
             key = "pepperstone",
             name = "Pepperstone Razor",
-            subtitle = "Low-latency FX & CFDs · cTrader / MT5 Bridge",
+            subtitle = "Low-latency FX & CFDs · Paid Pro plan required",
             protocol = BrokerProtocol.CTRADER_OPEN_API,
             demoHost = "demo.pepperstone.ctraderapi.com",
             liveHost = "live.pepperstone.ctraderapi.com",
@@ -262,7 +278,7 @@ object BrokerCatalog {
         BrokerPreset(
             key = "oanda",
             name = "OANDA v20",
-            subtitle = "Direct REST v20 execution & streaming prices",
+            subtitle = "Direct REST v20 execution · Paid Pro plan required",
             protocol = BrokerProtocol.OANDA_V20_REST,
             demoHost = "https://api-fxpractice.oanda.com",
             liveHost = "https://api-fxtrade.oanda.com",
@@ -273,7 +289,7 @@ object BrokerCatalog {
         BrokerPreset(
             key = "eightcap",
             name = "Eightcap",
-            subtitle = "MT5 REST Bridge · FX, gold & indices",
+            subtitle = "MT5 REST Bridge · Paid Pro plan required",
             protocol = BrokerProtocol.MT5_BRIDGE_REST,
             demoHost = "https://eightcap-demo-bridge.example.com/v1",
             liveHost = "https://eightcap-live-bridge.example.com/v1",
@@ -284,18 +300,18 @@ object BrokerCatalog {
         BrokerPreset(
             key = "ibkr",
             name = "Interactive Brokers",
-            subtitle = "Client Portal API · Multi-asset institutional routing",
+            subtitle = "Client Portal API · Paid Pro plan required",
             protocol = BrokerProtocol.IBKR_CPAPI,
             demoHost = "https://localhost:5000/v1/api",
             liveHost = "https://api.ibkr.com/v1/api",
             defaultLeverage = 50,
             defaultCommission = 4.0,
-            accentHex = 0xFFF43F5E,
+            accentHex = 0xFFF23645,
         ),
         BrokerPreset(
             key = "custom",
             name = "Custom Broker",
-            subtitle = "Any cTrader, MT5 Bridge REST or webhook endpoint",
+            subtitle = "Any REST / MT5 / webhook endpoint · Paid Pro plan required",
             protocol = BrokerProtocol.CUSTOM_WEBHOOK,
             demoHost = "https://api.your-broker.com/orders",
             liveHost = "https://api.your-broker.com/orders",
@@ -304,6 +320,8 @@ object BrokerCatalog {
             accentHex = 0xFF94A3B8,
         ),
     )
+
+    fun isFreeTrustedMt5(key: String): Boolean = key in freeTrustedMt5Keys
 
     fun presetForKey(key: String): BrokerPreset {
         return presets.firstOrNull { it.key == key } ?: presets.last()

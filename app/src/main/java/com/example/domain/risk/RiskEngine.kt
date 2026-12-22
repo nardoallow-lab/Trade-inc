@@ -23,6 +23,7 @@ import kotlin.math.roundToInt
  * - Floating P&L, break-even & trailing stop management
  */
 object RiskEngine {
+    const val MIN_DEPOSIT_TO_TRADE_USD = 10.0
 
     fun calculatePositionPlan(
         broker: BrokerAccount,
@@ -76,12 +77,15 @@ object RiskEngine {
 
         val warnings = mutableListOf<String>()
         var blockReason: String? = null
+        val availableBalance = minOf(broker.balance, equity).coerceAtLeast(0.0)
 
         when {
             config.tradingHalted ->
                 blockReason = "Trading halted: ${config.haltReason.ifBlank { "Daily circuit breaker active." }}"
             !broker.connected ->
                 blockReason = "${broker.displayName} is disabled in Brokers."
+            availableBalance < MIN_DEPOSIT_TO_TRADE_USD ->
+                blockReason = "Minimum $${String.format("%.2f", MIN_DEPOSIT_TO_TRADE_USD)} deposit required before trades can start (current: $${String.format("%.2f", availableBalance)})."
             openPositionsCount >= config.maxOpenPositions ->
                 blockReason = "Max open positions (${config.maxOpenPositions}) reached."
             quote.spreadPips > config.maxSpreadPips ->

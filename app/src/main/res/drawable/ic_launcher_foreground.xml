@@ -4,5 +4,5 @@
         android:width="66dp"
         android:height="66dp"
         android:gravity="center"
-        android:drawable="@drawable/trade_inc_icon_fg_1797928282738" />
+        android:drawable="@drawable/trade_inc_cyber_logo_1797934969382" />
 </layer-list>

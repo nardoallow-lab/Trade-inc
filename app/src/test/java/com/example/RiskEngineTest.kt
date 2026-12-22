@@ -89,4 +89,42 @@ class RiskEngineTest {
         )
         assertFalse(plan.allowed)
     }
+
+    @Test
+    fun depositBelowTenDollarsBlocksTrades() {
+        val lowBroker = demoBroker.copy(balance = 9.99, equity = 9.99)
+        val cfg = RiskConfig(defaultRiskPerTradePct = 1.0, maxLotPerTrade = 5.0)
+        val blockedPlan = RiskEngine.calculatePositionPlan(
+            broker = lowBroker,
+            quote = eurQuote,
+            config = cfg,
+            direction = TradeDirection.BUY,
+            riskPercent = 1.0,
+            stopLossMode = StopLossMode.FIXED_PIPS,
+            fixedSlPips = 10.0,
+            atrMultiplier = 1.0,
+            riskRewardRatio = 2.0,
+            openPositionsCount = 0,
+            usedMarginUsd = 0.0,
+        )
+        assertFalse(blockedPlan.allowed)
+        assertTrue(blockedPlan.blockReason?.contains("10.00") == true)
+
+        val exactBroker = demoBroker.copy(balance = 10.0, equity = 10.0)
+        val exactPlan = RiskEngine.calculatePositionPlan(
+            broker = exactBroker,
+            quote = eurQuote,
+            config = cfg,
+            direction = TradeDirection.BUY,
+            riskPercent = 5.0,
+            stopLossMode = StopLossMode.FIXED_PIPS,
+            fixedSlPips = 4.0,
+            atrMultiplier = 1.0,
+            riskRewardRatio = 2.0,
+            openPositionsCount = 0,
+            usedMarginUsd = 0.0,
+        )
+        // Passes the $10.00 minimum deposit gate (never shows minimum deposit error)
+        assertFalse(exactPlan.blockReason?.contains("10.00") == true)
+    }
 }

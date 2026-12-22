@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trade Inc — Web Terminal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="brand">
+        <img class="brand-logo" src="logo.jpg" alt="Trade Inc logo" />
+        <div>
+          <div class="brand-title">Trade Inc</div>
+          <div class="brand-sub">WEB TERMINAL</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-btn active" data-tab="desk" type="button">
+          <span class="nav-icon">◈</span><span>Desk</span>
+        </button>
+        <button class="nav-btn" data-tab="bots" type="button">
+          <span class="nav-icon">⌘</span><span>Bots</span>
+        </button>
+        <button class="nav-btn" data-tab="risk" type="button">
+          <span class="nav-icon">⛨</span><span>Risk</span>
+        </button>
+        <button class="nav-btn" data-tab="brokers" type="button">
+          <span class="nav-icon">▤</span><span>Brokers</span>
+        </button>
+        <button class="nav-btn" data-tab="journal" type="button">
+          <span class="nav-icon">☰</span><span>Journal</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <span class="pill pill-amber"><span class="dot"></span>SIMULATION</span>
+        <p class="muted-xs">Free local web desk. Data saves in your browser.</p>
+        <button id="reset-demo-btn" class="btn btn-outline btn-sm" type="button">Reset Demo Data</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <img class="brand-logo brand-logo-sm mobile-only" src="logo.jpg" alt="Trade Inc logo" />
+          <div>
+            <h1 id="page-title" class="page-title">Desk Terminal</h1>
+            <p class="page-sub" id="active-broker-label">IC Markets MT5 · Paper Demo</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <span class="pill pill-amber"><span class="dot"></span>FREE WEB DEMO</span>
+          <span id="guard-pill" class="pill pill-emerald"><span class="dot"></span>GUARD ON</span>
+        </div>
+      </header>
+
+      <div id="halt-banner" class="halt-banner hidden" role="alert">
+        <div>
+          <div class="halt-title">TRADING HALTED — CIRCUIT BREAKER</div>
+          <div id="halt-reason" class="halt-reason">Daily drawdown limit exceeded.</div>
+        </div>
+        <button id="banner-reset-btn" class="btn btn-crimson" type="button">Review &amp; Reset Baseline</button>
+      </div>
+
+      <section id="view-container" class="content" aria-live="polite"></section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Mobile navigation">
+      <button class="nav-btn active" data-tab="desk" type="button"><span>◈</span><small>Desk</small></button>
+      <button class="nav-btn" data-tab="bots" type="button"><span>⌘</span><small>Bots</small></button>
+      <button class="nav-btn" data-tab="risk" type="button"><span>⛨</span><small>Risk</small></button>
+      <button class="nav-btn" data-tab="brokers" type="button"><span>▤</span><small>Brokers</small></button>
+      <button class="nav-btn" data-tab="journal" type="button"><span>☰</span><small>Journal</small></button>
+    </nav>
+  </div>
+
+  <!-- Modal -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-title">Modal</h2>
+        <button id="modal-close" class="icon-btn" type="button" aria-label="Close">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -71,6 +72,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
 import com.example.data.firebase.TradingRepository
+import com.example.data.local.LocalDemoRepository
 import com.example.data.security.BrokerSecretVault
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOut
@@ -85,6 +87,7 @@ import com.example.ui.state.TradingViewModel
 import com.example.ui.state.UiState
 import com.example.ui.theme.Obsidian
 import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalCrimson
 import com.example.ui.theme.SignalCyan
 import com.example.ui.theme.SignalEmerald
@@ -110,24 +113,51 @@ private enum class TerminalTab(
 @Composable
 fun TradeIncApp() {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var guestDemoMode by remember { mutableStateOf(false) }
+
     DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth -> currentUser = auth.currentUser }
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+            if (auth.currentUser != null) {
+                guestDemoMode = false
+            }
+        }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
-    if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
-    } else {
-        key(user.uid) {
-            AuthenticatedTerminal(currentUserId = user.uid)
+    when {
+        user != null -> key(user.uid) {
+            AuthenticatedTerminal(
+                currentUserId = user.uid,
+                isLocalDemo = false,
+                onExitDemo = {},
+            )
         }
+        guestDemoMode -> key("local_demo") {
+            AuthenticatedTerminal(
+                currentUserId = "local_demo",
+                isLocalDemo = true,
+                onExitDemo = { guestDemoMode = false },
+            )
+        }
+        else -> AuthScreen(
+            onAuthSuccess = {
+                guestDemoMode = false
+                currentUser = Firebase.auth.currentUser
+            },
+            onContinueAsGuest = { guestDemoMode = true },
+        )
     }
 }
 
 @Composable
-private fun AuthenticatedTerminal(currentUserId: String) {
+private fun AuthenticatedTerminal(
+    currentUserId: String,
+    isLocalDemo: Boolean,
+    onExitDemo: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -139,12 +169,17 @@ private fun AuthenticatedTerminal(currentUserId: String) {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
+                val dataSource = if (isLocalDemo) {
+                    LocalDemoRepository()
+                } else {
+                    val databaseId = app.getString(R.string.firestore_database_id)
+                    TradingRepository(FirebaseFirestore.getInstance(databaseId))
+                }
                 TradingViewModel(
-                    repository = TradingRepository(db),
+                    repository = dataSource,
                     secretVault = BrokerSecretVault(app),
                     currentUserId = currentUserId,
+                    isLocalDemo = isLocalDemo,
                 )
             }
         },
@@ -201,12 +236,17 @@ private fun AuthenticatedTerminal(currentUserId: String) {
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Image(
-                                painter = painterResource(id = R.drawable.trade_inc_icon_fg_1797928282738),
-                                contentDescription = "Trade Inc",
+                                painter = painterResource(id = R.drawable.trade_inc_cyber_logo_1797934969382),
+                                contentDescription = "Trade Inc logo",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp)),
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(
+                                        width = 1.5.dp,
+                                        brush = Brush.linearGradient(listOf(SignalEmerald, SignalCrimson)),
+                                        shape = RoundedCornerShape(10.dp),
+                                    ),
                             )
                             Spacer(Modifier.width(10.dp))
                             Column {
@@ -224,18 +264,29 @@ private fun AuthenticatedTerminal(currentUserId: String) {
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (isLocalDemo) {
+                                StatusPill(
+                                    text = "FREE DEMO",
+                                    color = SignalAmber,
+                                    showDot = true,
+                                )
+                                Spacer(Modifier.width(6.dp))
+                            }
                             StatusPill(
                                 text = if (halted) "HALTED" else "GUARD ON",
                                 color = if (halted) SignalCrimson else SignalEmerald,
                                 showDot = true,
                             )
                             IconButton(
-                                onClick = { signOut(credentialManager, scope) },
+                                onClick = {
+                                    if (isLocalDemo) onExitDemo()
+                                    else signOut(credentialManager, scope)
+                                },
                                 modifier = Modifier.testTag("sign_out_button"),
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.Logout,
-                                    contentDescription = "Sign out",
+                                    contentDescription = if (isLocalDemo) "Sign in with Google" else "Sign out",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -298,6 +349,8 @@ private fun AuthenticatedTerminal(currentUserId: String) {
                             viewModel = viewModel,
                             pingResults = pingResults,
                             testingBrokerId = testingBrokerId,
+                            isLocalDemo = isLocalDemo,
+                            onRequestSignIn = onExitDemo,
                             onNavigate = { activeTab = it },
                         )
                     }
@@ -314,6 +367,8 @@ private fun TerminalTabContent(
     viewModel: TradingViewModel,
     pingResults: Map<String, com.example.domain.market.BrokerPingResult>,
     testingBrokerId: String?,
+    isLocalDemo: Boolean,
+    onRequestSignIn: () -> Unit,
     onNavigate: (TerminalTab) -> Unit,
 ) {
     when (tab) {
@@ -328,6 +383,7 @@ private fun TerminalTabContent(
             onClosePosition = viewModel::closePosition,
             onMoveToBreakEven = viewModel::moveStopToBreakEven,
             onFlattenAll = viewModel::flattenAllPositions,
+            onExecuteQuickOrder = viewModel::executeQuickOrder,
         )
 
         TerminalTab.STRATEGIES -> StrategiesScreen(
@@ -354,6 +410,8 @@ private fun TerminalTabContent(
             onTestConnection = viewModel::testBrokerConnection,
             onDeleteBroker = viewModel::deleteBroker,
             onAddBroker = viewModel::addBrokerConnection,
+            isLocalDemo = isLocalDemo,
+            onRequestSignIn = onRequestSignIn,
         )
 
         TerminalTab.JOURNAL -> JournalScreen(snapshot = snapshot)

@@ -2,9 +2,11 @@ package com.example.ui.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.TradingDataSource
 import com.example.data.firebase.TradingRepository
 import com.example.data.model.BaseCurrency
 import com.example.data.model.BrokerAccount
+import com.example.data.model.BrokerCatalog
 import com.example.data.model.BrokerProtocol
 import com.example.data.model.DrawdownStatus
 import com.example.data.model.InstrumentCatalog
@@ -64,9 +66,11 @@ data class TradingSnapshot(
 )
 
 class TradingViewModel(
-    private val repository: TradingRepository,
+    private val repository: TradingDataSource,
     private val secretVault: BrokerSecretVault,
     private val currentUserId: String,
+    private val isLocalDemo: Boolean = false,
+    private val hasProBrokerAccess: Boolean = false,
     private val marketEngine: MarketFeedEngine = MarketFeedEngine(),
 ) : ViewModel() {
 
@@ -318,6 +322,11 @@ class TradingViewModel(
         val snap = latestSnapshot ?: return
         if (enabled && snap.riskConfig.tradingHalted) {
             emitSnackbar("Reset the Daily Drawdown circuit breaker before arming auto-trading.")
+            return
+        }
+        val availableBalance = minOf(snap.activeBroker?.balance ?: 0.0, snap.liveEquityUsd)
+        if (enabled && availableBalance < RiskEngine.MIN_DEPOSIT_TO_TRADE_USD) {
+            emitSnackbar("Minimum $${String.format("%.2f", RiskEngine.MIN_DEPOSIT_TO_TRADE_USD)} deposit required before trades can start.")
             return
         }
         viewModelScope.launch {
@@ -593,6 +602,10 @@ class TradingViewModel(
         notes: String,
         makeDefault: Boolean,
     ) {
+        if (!BrokerCatalog.isFreeTrustedMt5(brokerKey) && !hasProBrokerAccess) {
+            emitSnackbar("Only IC Markets MT5 and JustMarkets MT5 are free. Upgrade to Multi-Broker Pro to add other brokers.")
+            return
+        }
         viewModelScope.launch {
             val hasToken = apiToken.isNotBlank()
             val broker = BrokerAccount(
