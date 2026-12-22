@@ -1,0 +1,6 @@
+{
+  "name": "Trade Inc",
+  "description": "Multi-broker automated trading terminal for IC Markets and custom brokers with automatic position sizing, stop-loss and take-profit levels, and daily drawdown circuit breakers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

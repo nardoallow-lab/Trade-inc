@@ -1,0 +1,233 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function hasNoIdField(data) {
+      return !('id' in data);
+    }
+
+    function hasNoSecretFields(data) {
+      return !('apiKey' in data)
+        && !('apiSecret' in data)
+        && !('apiToken' in data)
+        && !('password' in data)
+        && !('secret' in data);
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] == null || isValidTimestamp(data[field]);
+    }
+
+    function isValidBroker(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'brokerKey', 'displayName', 'protocol', 'environment',
+          'serverHost', 'accountNumber', 'baseCurrency', 'balance', 'equity',
+          'leverage', 'commissionPerLot', 'connected', 'defaultBroker',
+          'hasStoredApiToken', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && hasNoIdField(data)
+        && hasNoSecretFields(data)
+        && data.userId == userId
+        && data.brokerKey is string && data.brokerKey.size() > 0 && data.brokerKey.size() <= 40
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 60
+        && data.protocol in ['CTRADER_OPEN_API', 'MT5_BRIDGE_REST', 'OANDA_V20_REST', 'IBKR_CPAPI', 'CUSTOM_WEBHOOK']
+        && data.environment in ['PAPER_DEMO', 'LIVE_API']
+        && data.serverHost is string && data.serverHost.size() > 0 && data.serverHost.size() <= 160
+        && data.accountNumber is string && data.accountNumber.size() > 0 && data.accountNumber.size() <= 64
+        && data.baseCurrency in ['USD', 'EUR', 'GBP', 'AUD']
+        && data.balance is number && data.balance >= 0
+        && data.equity is number && data.equity >= 0
+        && data.leverage is int && data.leverage >= 1 && data.leverage <= 1000
+        && data.commissionPerLot is number && data.commissionPerLot >= 0 && data.commissionPerLot <= 100
+        && data.connected is bool
+        && data.defaultBroker is bool
+        && data.hasStoredApiToken is bool
+        && data.notes is string && data.notes.size() <= 240
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStrategy(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'brokerId', 'brokerName', 'name', 'symbol', 'strategyType',
+          'timeframe', 'active', 'riskPerTradePct', 'stopLossMode', 'stopLossValue',
+          'riskRewardRatio', 'trailingEnabled', 'trailingStopPips', 'breakEvenEnabled',
+          'fastParam', 'slowParam', 'lastSignal', 'tradesExecuted', 'winsCount',
+          'totalPnlUsd', 'createdAt', 'updatedAt'
+        ])
+        && hasNoIdField(data)
+        && data.userId == userId
+        && data.brokerId is string && data.brokerId.size() > 0 && data.brokerId.size() <= 80
+        && data.brokerName is string && data.brokerName.size() > 0 && data.brokerName.size() <= 60
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 60
+        && data.symbol is string && data.symbol.size() > 0 && data.symbol.size() <= 16
+        && data.strategyType in ['EMA_CROSSOVER', 'RSI_REVERSION', 'DONCHIAN_BREAKOUT', 'MACD_MOMENTUM']
+        && data.timeframe in ['M5', 'M15', 'H1', 'H4']
+        && data.active is bool
+        && data.riskPerTradePct is number && data.riskPerTradePct >= 0.1 && data.riskPerTradePct <= 5.0
+        && data.stopLossMode in ['FIXED_PIPS', 'ATR_MULTIPLIER']
+        && data.stopLossValue is number && data.stopLossValue > 0 && data.stopLossValue <= 500
+        && data.riskRewardRatio is number && data.riskRewardRatio >= 0.5 && data.riskRewardRatio <= 10.0
+        && data.trailingEnabled is bool
+        && data.trailingStopPips is number && data.trailingStopPips >= 0 && data.trailingStopPips <= 200
+        && data.breakEvenEnabled is bool
+        && data.fastParam is int && data.fastParam >= 1 && data.fastParam <= 200
+        && data.slowParam is int && data.slowParam >= 2 && data.slowParam <= 400
+        && data.lastSignal is string && data.lastSignal.size() <= 160
+        && data.tradesExecuted is int && data.tradesExecuted >= 0
+        && data.winsCount is int && data.winsCount >= 0 && data.winsCount <= data.tradesExecuted
+        && data.totalPnlUsd is number
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTrade(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'brokerId', 'brokerName', 'strategyId', 'strategyName',
+          'symbol', 'direction', 'lots', 'entryPrice', 'stopLossPrice',
+          'takeProfitPrice', 'initialStopLossPrice', 'riskAmountUsd', 'riskPercent',
+          'status', 'pnlUsd', 'rMultiple', 'breakEvenTriggered', 'openedAt', 'updatedAt'
+        ])
+        && hasNoIdField(data)
+        && data.userId == userId
+        && data.brokerId is string && data.brokerId.size() > 0 && data.brokerId.size() <= 80
+        && data.brokerName is string && data.brokerName.size() > 0 && data.brokerName.size() <= 60
+        && data.strategyId is string && data.strategyId.size() <= 80
+        && data.strategyName is string && data.strategyName.size() > 0 && data.strategyName.size() <= 60
+        && data.symbol is string && data.symbol.size() > 0 && data.symbol.size() <= 16
+        && data.direction in ['BUY', 'SELL']
+        && data.lots is number && data.lots > 0 && data.lots <= 200
+        && data.entryPrice is number && data.entryPrice > 0
+        && data.stopLossPrice is number && data.stopLossPrice > 0
+        && data.takeProfitPrice is number && data.takeProfitPrice > 0
+        && data.initialStopLossPrice is number && data.initialStopLossPrice > 0
+        && (!('exitPrice' in data) || data.exitPrice == null || (data.exitPrice is number && data.exitPrice > 0))
+        && data.riskAmountUsd is number && data.riskAmountUsd >= 0
+        && data.riskPercent is number && data.riskPercent >= 0 && data.riskPercent <= 10.0
+        && data.status in ['OPEN', 'CLOSED']
+        && data.pnlUsd is number
+        && data.rMultiple is number
+        && (!('closeReason' in data) || data.closeReason == null || (data.closeReason is string && data.closeReason.size() <= 60))
+        && data.breakEvenTriggered is bool
+        && isValidTimestamp(data.openedAt)
+        && isOptionalTimestamp(data, 'closedAt')
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRiskConfig(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'autoTradingEnabled', 'defaultRiskPerTradePct', 'maxDailyDrawdownPct',
+          'maxDailyLossUsd', 'maxOpenPositions', 'maxConsecutiveLosses', 'maxSpreadPips',
+          'maxLotPerTrade', 'defaultStopLossMode', 'defaultStopLossPips', 'atrSlMultiplier',
+          'defaultRiskRewardRatio', 'flattenOnHalt', 'breakEvenEnabled', 'trailingStopEnabled',
+          'tradingHalted', 'haltReason', 'startingDailyEquity', 'currentTradingDay',
+          'consecutiveLossesCount', 'updatedAt'
+        ])
+        && hasNoIdField(data)
+        && data.userId == userId
+        && data.autoTradingEnabled is bool
+        && data.defaultRiskPerTradePct is number && data.defaultRiskPerTradePct >= 0.1 && data.defaultRiskPerTradePct <= 5.0
+        && data.maxDailyDrawdownPct is number && data.maxDailyDrawdownPct >= 0.5 && data.maxDailyDrawdownPct <= 20.0
+        && data.maxDailyLossUsd is number && data.maxDailyLossUsd >= 50 && data.maxDailyLossUsd <= 100000
+        && data.maxOpenPositions is int && data.maxOpenPositions >= 1 && data.maxOpenPositions <= 20
+        && data.maxConsecutiveLosses is int && data.maxConsecutiveLosses >= 1 && data.maxConsecutiveLosses <= 15
+        && data.maxSpreadPips is number && data.maxSpreadPips >= 0.1 && data.maxSpreadPips <= 20.0
+        && data.maxLotPerTrade is number && data.maxLotPerTrade >= 0.01 && data.maxLotPerTrade <= 100.0
+        && data.defaultStopLossMode in ['FIXED_PIPS', 'ATR_MULTIPLIER']
+        && data.defaultStopLossPips is number && data.defaultStopLossPips >= 1 && data.defaultStopLossPips <= 500
+        && data.atrSlMultiplier is number && data.atrSlMultiplier >= 0.5 && data.atrSlMultiplier <= 10.0
+        && data.defaultRiskRewardRatio is number && data.defaultRiskRewardRatio >= 0.5 && data.defaultRiskRewardRatio <= 10.0
+        && data.flattenOnHalt is bool
+        && data.breakEvenEnabled is bool
+        && data.trailingStopEnabled is bool
+        && data.tradingHalted is bool
+        && data.haltReason is string && data.haltReason.size() <= 240
+        && data.startingDailyEquity is number && data.startingDailyEquity >= 0
+        && data.currentTradingDay is string && data.currentTradingDay.size() > 0 && data.currentTradingDay.size() <= 16
+        && data.consecutiveLossesCount is int && data.consecutiveLossesCount >= 0
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRiskEvent(data, userId) {
+      return data.keys().hasAll(['userId', 'eventType', 'severity', 'title', 'detail', 'createdAt'])
+        && hasNoIdField(data)
+        && data.userId == userId
+        && data.eventType in [
+          'DRAWDOWN_HALT', 'MANUAL_HALT', 'BREAKER_RESET', 'ORDER_BLOCKED',
+          'BREAK_EVEN_SET', 'TRAILING_STOP_MOVED', 'BROKER_EVENT', 'SYSTEM'
+        ]
+        && data.severity in ['INFO', 'WARNING', 'CRITICAL']
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 100
+        && data.detail is string && data.detail.size() <= 320
+        && isValidTimestamp(data.createdAt);
+    }
+
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /brokers/{brokerId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidBroker(request.resource.data, userId);
+        allow update: if isOwner(userId)
+          && isValidBroker(request.resource.data, userId)
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId);
+      }
+
+      match /strategies/{strategyId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidStrategy(request.resource.data, userId);
+        allow update: if isOwner(userId)
+          && isValidStrategy(request.resource.data, userId)
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId);
+      }
+
+      match /trades/{tradeId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidTrade(request.resource.data, userId);
+        allow update: if isOwner(userId)
+          && resource.data.status == 'OPEN'
+          && isValidTrade(request.resource.data, userId)
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.openedAt == resource.data.openedAt;
+        allow delete: if false;
+      }
+
+      match /settings/{settingId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidRiskConfig(request.resource.data, userId);
+        allow update: if isOwner(userId)
+          && isValidRiskConfig(request.resource.data, userId)
+          && request.resource.data.userId == resource.data.userId;
+        allow delete: if false;
+      }
+
+      match /risk_events/{eventId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidRiskEvent(request.resource.data, userId);
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

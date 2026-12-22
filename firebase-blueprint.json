@@ -1,0 +1,131 @@
+{
+  "databases": [
+    {
+      "databaseId": "ai-studio-android-pipguard-51a63c2d-fad4-46bb-be78-c900a0552b40",
+      "collections": [
+        {
+          "path": "/users/{userId}/brokers/{brokerId}",
+          "description": "User-configured brokerage execution venues (IC Markets, Pepperstone, OANDA, Eightcap, Interactive Brokers, custom bridges). Raw API keys are strictly stored on-device via Android Keystore and never written to Firestore.",
+          "fields": {
+            "userId": "string (owner UID, immutable)",
+            "brokerKey": "string (catalog key)",
+            "displayName": "string (1..60)",
+            "protocol": "string (CTRADER_OPEN_API | MT5_BRIDGE_REST | OANDA_V20_REST | IBKR_CPAPI | CUSTOM_WEBHOOK)",
+            "environment": "string (PAPER_DEMO | LIVE_API)",
+            "serverHost": "string (1..160)",
+            "accountNumber": "string (1..64)",
+            "baseCurrency": "string (USD | EUR | GBP | AUD)",
+            "balance": "number (>= 0)",
+            "equity": "number (>= 0)",
+            "leverage": "int (1..1000)",
+            "commissionPerLot": "number (0..100)",
+            "connected": "bool",
+            "defaultBroker": "bool",
+            "hasStoredApiToken": "bool",
+            "notes": "string (0..240)",
+            "createdAt": "timestamp (<= request.time)",
+            "updatedAt": "timestamp (<= request.time)"
+          }
+        },
+        {
+          "path": "/users/{userId}/strategies/{strategyId}",
+          "description": "Automated trading bots linked to a broker account and protected by global risk rules.",
+          "fields": {
+            "userId": "string (owner UID, immutable)",
+            "brokerId": "string",
+            "brokerName": "string",
+            "name": "string (1..60)",
+            "symbol": "string (1..16)",
+            "strategyType": "string (EMA_CROSSOVER | RSI_REVERSION | DONCHIAN_BREAKOUT | MACD_MOMENTUM)",
+            "timeframe": "string (M5 | M15 | H1 | H4)",
+            "active": "bool",
+            "riskPerTradePct": "number (0.1..5.0)",
+            "stopLossMode": "string (FIXED_PIPS | ATR_MULTIPLIER)",
+            "stopLossValue": "number (> 0)",
+            "riskRewardRatio": "number (0.5..10.0)",
+            "trailingEnabled": "bool",
+            "trailingStopPips": "number (>= 0)",
+            "breakEvenEnabled": "bool",
+            "fastParam": "int (1..200)",
+            "slowParam": "int (2..400)",
+            "lastSignal": "string (0..160)",
+            "tradesExecuted": "int (>= 0)",
+            "winsCount": "int (>= 0)",
+            "totalPnlUsd": "number",
+            "createdAt": "timestamp (<= request.time)",
+            "updatedAt": "timestamp (<= request.time)"
+          }
+        },
+        {
+          "path": "/users/{userId}/trades/{tradeId}",
+          "description": "Open and closed trade executions. Locked against further edits once status transitions to CLOSED.",
+          "fields": {
+            "userId": "string (owner UID, immutable)",
+            "brokerId": "string",
+            "brokerName": "string",
+            "strategyId": "string",
+            "strategyName": "string",
+            "symbol": "string (1..16)",
+            "direction": "string (BUY | SELL)",
+            "lots": "number (> 0)",
+            "entryPrice": "number (> 0)",
+            "stopLossPrice": "number (> 0)",
+            "takeProfitPrice": "number (> 0)",
+            "initialStopLossPrice": "number (> 0)",
+            "exitPrice": "number? (> 0)",
+            "riskAmountUsd": "number (>= 0)",
+            "riskPercent": "number (0..10)",
+            "status": "string (OPEN | CLOSED)",
+            "pnlUsd": "number",
+            "rMultiple": "number",
+            "closeReason": "string?",
+            "breakEvenTriggered": "bool",
+            "openedAt": "timestamp (<= request.time)",
+            "closedAt": "timestamp? (<= request.time)",
+            "updatedAt": "timestamp (<= request.time)"
+          }
+        },
+        {
+          "path": "/users/{userId}/settings/{settingId}",
+          "description": "Global risk management config (docId 'risk_config') controlling sizing, SL/TP defaults, and circuit breaker state.",
+          "fields": {
+            "userId": "string (owner UID, immutable)",
+            "autoTradingEnabled": "bool",
+            "defaultRiskPerTradePct": "number (0.1..5.0)",
+            "maxDailyDrawdownPct": "number (0.5..20.0)",
+            "maxDailyLossUsd": "number (50..100000)",
+            "maxOpenPositions": "int (1..20)",
+            "maxConsecutiveLosses": "int (1..15)",
+            "maxSpreadPips": "number (0.1..20.0)",
+            "maxLotPerTrade": "number (0.01..100.0)",
+            "defaultStopLossMode": "string (FIXED_PIPS | ATR_MULTIPLIER)",
+            "defaultStopLossPips": "number (1..500)",
+            "atrSlMultiplier": "number (0.5..10.0)",
+            "defaultRiskRewardRatio": "number (0.5..10.0)",
+            "flattenOnHalt": "bool",
+            "breakEvenEnabled": "bool",
+            "trailingStopEnabled": "bool",
+            "tradingHalted": "bool",
+            "haltReason": "string (0..240)",
+            "startingDailyEquity": "number (>= 0)",
+            "currentTradingDay": "string (1..16)",
+            "consecutiveLossesCount": "int (>= 0)",
+            "updatedAt": "timestamp (<= request.time)"
+          }
+        },
+        {
+          "path": "/users/{userId}/risk_events/{eventId}",
+          "description": "Immutable append-only audit log of circuit breaker halts, resets, order rejections, and stop moves.",
+          "fields": {
+            "userId": "string (owner UID, immutable)",
+            "eventType": "string (DRAWDOWN_HALT | MANUAL_HALT | BREAKER_RESET | ORDER_BLOCKED | BREAK_EVEN_SET | TRAILING_STOP_MOVED | BROKER_EVENT | SYSTEM)",
+            "severity": "string (INFO | WARNING | CRITICAL)",
+            "title": "string (1..100)",
+            "detail": "string (0..320)",
+            "createdAt": "timestamp (<= request.time)"
+          }
+        }
+      ]
+    }
+  ]
+}
